@@ -155,7 +155,10 @@
       <textarea id="raw" placeholder="ここに認識した文字が入ります。手で直すこともできます。"></textarea>
       <div class="count" id="rawCount">0 文字</div>
       <div class="row">
-        <button type="button" id="proofBtn" class="btn-primary">Claude で校正</button>
+        <button type="button" id="freeBtn" class="btn-primary">Claude アプリで校正（無料）</button>
+      </div>
+      <div class="row">
+        <button type="button" id="proofBtn">API で校正（有料・キーが必要）</button>
       </div>
       <div class="row">
         <button type="button" id="copyRaw">コピー</button>
@@ -168,7 +171,10 @@
       <textarea id="fixed" placeholder="「Claude で校正」を押すと、ここに直した文章が入ります。"></textarea>
       <div class="count" id="fixedCount">0 文字</div>
       <div class="row">
-        <button type="button" id="copyFixed" class="btn-primary">コピー</button>
+        <button type="button" id="pasteFixed" class="btn-primary">Claude の結果を貼り付け</button>
+      </div>
+      <div class="row">
+        <button type="button" id="copyFixed">コピー</button>
         <button type="button" id="saveFixed">保存</button>
       </div>
       <div class="row">
@@ -198,6 +204,21 @@
   <div class="row">
     <button type="button" id="settingsCancel">閉じる</button>
     <button type="button" id="settingsSave" class="btn-primary">保存</button>
+  </div>
+</dialog>
+
+<dialog id="freeDlg">
+  <h2>Claude アプリで校正</h2>
+  <p>校正の指示と原文をコピーしました。</p>
+  <ol style="padding-left:1.2em;font-size:15px;">
+    <li>下のボタンで Claude を開く</li>
+    <li>入力欄に貼り付けて送る</li>
+    <li>返ってきた文章をコピーする</li>
+    <li>このアプリに戻り「Claude の結果を貼り付け」を押す</li>
+  </ol>
+  <div class="row">
+    <button type="button" id="freeClose">閉じる</button>
+    <a id="openClaude" class="btn btn-primary" href="https://claude.ai/new" target="_blank" rel="noopener" style="text-align:center;text-decoration:none;">Claude を開く</a>
   </div>
 </dialog>
 
@@ -425,6 +446,38 @@
 - 行頭の「[12:34:56]」のような時刻はそのまま残す
 - 説明・前置き・注釈を付けない。直した本文だけを出力する`;
 
+  // ---------- 無料：Claude アプリに貼り付けて校正 ----------
+  const buildPrompt = (text) => {
+    const terms = localStorage.getItem(LS.terms);
+    let p = SYSTEM_PROMPT;
+    if (terms) p += `\n\n【よく出る言葉】次の表記を優先して使う：${terms}`;
+    return p + `\n\n<原稿>\n${text}\n</原稿>`;
+  };
+  const freeDlg = $('freeDlg');
+  $('freeBtn').onclick = async () => {
+    const text = raw.value.trim();
+    if (!text) return toast('原文がありません');
+    try {
+      await navigator.clipboard.writeText(buildPrompt(text));
+    } catch (e) {
+      return toast('コピーできませんでした');
+    }
+    freeDlg.showModal();
+  };
+  $('freeClose').onclick = () => freeDlg.close();
+  $('openClaude').onclick = () => { freeDlg.close(); showTab('fixed'); };
+
+  $('pasteFixed').onclick = async () => {
+    let t = '';
+    try { t = await navigator.clipboard.readText(); }
+    catch (e) { return toast('読み取れませんでした。欄を長押しして貼り付けてください'); }
+    t = t.replace(/^\s*<原稿>\s*/, '').replace(/\s*<\/原稿>\s*$/, '').trim();
+    if (!t) return toast('コピーされた文章がありません');
+    fixed.value = t;
+    saveFixed();
+    toast('貼り付けました');
+  };
+
   $('proofBtn').onclick = async () => {
     const text = raw.value.trim();
     if (!text) return toast('原文がありません');
@@ -502,7 +555,7 @@
       saveFixed();
     } finally {
       btn.disabled = false;
-      btn.textContent = 'Claude で校正';
+      btn.textContent = 'API で校正（有料・キーが必要）';
     }
   };
 })();
