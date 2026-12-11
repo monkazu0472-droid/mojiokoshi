@@ -155,10 +155,7 @@
       <textarea id="raw" placeholder="ここに認識した文字が入ります。手で直すこともできます。"></textarea>
       <div class="count" id="rawCount">0 文字</div>
       <div class="row">
-        <button type="button" id="freeBtn" class="btn-primary">Claude アプリで校正（無料）</button>
-      </div>
-      <div class="row">
-        <button type="button" id="proofBtn">API で校正（有料・キーが必要）</button>
+        <button type="button" id="freeBtn" class="btn-primary">Claude で校正</button>
       </div>
       <div class="row">
         <button type="button" id="copyRaw">コピー</button>
@@ -187,20 +184,10 @@
 
 <dialog id="settings">
   <h2>設定</h2>
-  <label>Claude API キー
-    <input type="password" id="apiKey" placeholder="sk-ant-..." autocomplete="off">
-  </label>
-  <label>モデル
-    <select id="model">
-      <option value="claude-sonnet-5-5">Claude Sonnet 5.5（おすすめ）</option>
-      <option value="claude-opus-5-5">Claude Opus 5.5（高精度・高め）</option>
-      <option value="claude-haiku-5-5">Claude Haiku 5.5（速い・安い）</option>
-    </select>
-  </label>
   <label>よく出る言葉（人名・専門用語など。読点区切り）
     <input type="text" id="terms" placeholder="例：山田太郎、〇〇株式会社">
   </label>
-  <p class="note">キーはこの端末の中にだけ保存され、Anthropic 以外には送られません。</p>
+  <p class="note">校正のとき、ここに書いた表記を優先するよう Claude に伝えます。</p>
   <div class="row">
     <button type="button" id="settingsCancel">閉じる</button>
     <button type="button" id="settingsSave" class="btn-primary">保存</button>
@@ -230,8 +217,6 @@
   const LS = {
     raw: 'mojiokoshi.raw',
     fixed: 'mojiokoshi.fixed',
-    key: 'mojiokoshi.apiKey',
-    model: 'mojiokoshi.model',
     terms: 'mojiokoshi.terms',
     time: 'mojiokoshi.timeOpt',
   };
@@ -413,16 +398,12 @@
   // ---------- 設定 ----------
   const dlg = $('settings');
   const openSettings = () => {
-    $('apiKey').value = localStorage.getItem(LS.key) || '';
-    $('model').value = localStorage.getItem(LS.model) || 'claude-sonnet-5-5';
     $('terms').value = localStorage.getItem(LS.terms) || '';
     dlg.showModal();
   };
   $('settingsBtn').onclick = openSettings;
   $('settingsCancel').onclick = () => dlg.close();
   $('settingsSave').onclick = () => {
-    localStorage.setItem(LS.key, $('apiKey').value.trim());
-    localStorage.setItem(LS.model, $('model').value);
     localStorage.setItem(LS.terms, $('terms').value.trim());
     dlg.close();
     toast('保存しました');
@@ -476,87 +457,6 @@
     fixed.value = t;
     saveFixed();
     toast('貼り付けました');
-  };
-
-  $('proofBtn').onclick = async () => {
-    const text = raw.value.trim();
-    if (!text) return toast('原文がありません');
-    const key = localStorage.getItem(LS.key);
-    if (!key) { toast('先に API キーを設定してください'); return openSettings(); }
-
-    const model = localStorage.getItem(LS.model) || 'claude-sonnet-5-5';
-    const terms = localStorage.getItem(LS.terms);
-    let system = SYSTEM_PROMPT;
-    if (terms) system += `\n\n【よく出る言葉】次の表記を優先して使う：${terms}`;
-
-    const btn = $('proofBtn');
-    btn.disabled = true;
-    btn.textContent = '校正中…';
-    fixed.value = '';
-    saveFixed();
-    showTab('fixed');
-
-    try {
-      const res = await fetch('https://api.anthropic.com/v1/messages', {
-        method: 'POST',
-        headers: {
-          'content-type': 'application/json',
-          'x-api-key': key,
-          'anthropic-version': '2023-06-01',
-          'anthropic-dangerous-direct-browser-access': 'true',
-        },
-        body: JSON.stringify({
-          model,
-          max_tokens: 16000,
-          stream: true,
-          system,
-          messages: [{ role: 'user', content: `<原稿>\n${text}\n</原稿>` }],
-        }),
-      });
-
-      if (!res.ok) {
-        let msg = res.status + ' ' + res.statusText;
-        try { const j = await res.json(); msg = j.error?.message || msg; } catch (e) {}
-        if (res.status === 401) msg = 'API キーが正しくありません';
-        if (res.status === 429) msg = '回数の上限に達しました。少し待ってください';
-        if (res.status === 400 && /credit/i.test(msg)) msg = 'クレジット残高が足りません';
-        throw new Error(msg);
-      }
-
-      // ストリーミングで少しずつ表示する
-      const reader = res.body.getReader();
-      const decoder = new TextDecoder();
-      let buf = '';
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        buf += decoder.decode(value, { stream: true });
-        const lines = buf.split('\n');
-        buf = lines.pop();
-        for (const line of lines) {
-          if (!line.startsWith('data:')) continue;
-          const data = line.slice(5).trim();
-          if (!data) continue;
-          let ev;
-          try { ev = JSON.parse(data); } catch (e) { continue; }
-          if (ev.type === 'content_block_delta' && ev.delta?.type === 'text_delta') {
-            fixed.value += ev.delta.text;
-            fixed.scrollTop = fixed.scrollHeight;
-          } else if (ev.type === 'error') {
-            throw new Error(ev.error?.message || 'エラーが起きました');
-          }
-        }
-      }
-      fixed.value = fixed.value.replace(/^\s*<\/?原稿>\s*/g, '').replace(/\s*<\/原稿>\s*$/g, '').trim();
-      saveFixed();
-      toast('校正が終わりました');
-    } catch (e) {
-      toast('校正できませんでした：' + e.message);
-      saveFixed();
-    } finally {
-      btn.disabled = false;
-      btn.textContent = 'API で校正（有料・キーが必要）';
-    }
   };
 })();
 </script>
