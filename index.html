@@ -1,0 +1,511 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1f3a5f">
+<meta name="robots" content="noindex, nofollow">
+<title>文字おこし</title>
+<style>
+  :root {
+    --main: #1f3a5f;
+    --accent: #c0392b;
+    --bg: #f4f5f7;
+    --card: #ffffff;
+    --line: #d5d9e0;
+    --text: #222;
+    --sub: #666;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Yu Gothic UI", "Meiryo", sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    font-size: 16px;
+    line-height: 1.6;
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  header {
+    background: var(--main);
+    color: #fff;
+    padding: 10px 16px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    position: sticky;
+    top: 0;
+    z-index: 10;
+  }
+  header h1 { font-size: 18px; margin: 0; font-weight: 600; }
+  header button {
+    background: transparent;
+    color: #fff;
+    border: 1px solid rgba(255,255,255,.6);
+    border-radius: 6px;
+    padding: 4px 10px;
+    font-size: 14px;
+  }
+  main { max-width: 760px; margin: 0 auto; padding: 12px; }
+  .card {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 12px;
+    margin-bottom: 12px;
+  }
+  .rec-area { text-align: center; }
+  #recBtn {
+    width: 100%;
+    padding: 18px;
+    font-size: 20px;
+    font-weight: 700;
+    border: none;
+    border-radius: 10px;
+    background: var(--main);
+    color: #fff;
+  }
+  #recBtn.recording { background: var(--accent); }
+  #status { margin-top: 8px; font-size: 14px; color: var(--sub); min-height: 1.6em; }
+  #interim { color: #888; font-size: 15px; min-height: 1.6em; margin-top: 4px; }
+  .dot {
+    display: inline-block; width: 10px; height: 10px; border-radius: 50%;
+    background: var(--accent); margin-right: 6px; animation: blink 1s infinite;
+  }
+  @keyframes blink { 50% { opacity: .2; } }
+  .tabs { display: flex; gap: 4px; margin-bottom: 8px; }
+  .tabs button {
+    flex: 1; padding: 10px; font-size: 15px;
+    border: 1px solid var(--line); background: #eef0f3; border-radius: 8px 8px 0 0; color: var(--sub);
+  }
+  .tabs button.active { background: var(--card); color: var(--main); font-weight: 700; border-bottom-color: var(--card); }
+  textarea {
+    width: 100%;
+    min-height: 40vh;
+    font-size: 16px;
+    line-height: 1.7;
+    padding: 10px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    resize: vertical;
+    font-family: inherit;
+  }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+  .row button, .btn {
+    flex: 1 1 auto;
+    padding: 12px 10px;
+    font-size: 15px;
+    border: 1px solid var(--line);
+    background: #fff;
+    border-radius: 8px;
+    color: var(--text);
+    min-width: 30%;
+  }
+  .btn-primary { background: var(--main) !important; color: #fff !important; border-color: var(--main) !important; font-weight: 700; }
+  .btn-danger { color: var(--accent) !important; }
+  button:disabled { opacity: .5; }
+  .opt { font-size: 14px; color: var(--sub); display: flex; align-items: center; gap: 6px; margin-top: 8px; }
+  .count { font-size: 13px; color: var(--sub); text-align: right; margin-top: 4px; }
+  .hidden { display: none !important; }
+  dialog {
+    border: none; border-radius: 12px; padding: 16px; width: min(92vw, 480px);
+  }
+  dialog::backdrop { background: rgba(0,0,0,.4); }
+  dialog h2 { font-size: 17px; margin: 0 0 10px; }
+  dialog label { display: block; font-size: 14px; margin-top: 10px; color: var(--sub); }
+  dialog input, dialog select {
+    width: 100%; padding: 10px; font-size: 16px; border: 1px solid var(--line); border-radius: 8px; margin-top: 4px;
+  }
+  .note { font-size: 13px; color: var(--sub); margin-top: 8px; }
+  #toast {
+    position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%);
+    background: rgba(0,0,0,.8); color: #fff; padding: 8px 16px; border-radius: 20px;
+    font-size: 14px; opacity: 0; transition: opacity .3s; pointer-events: none; z-index: 100;
+  }
+  #toast.show { opacity: 1; }
+  .warn { background: #fff4e5; border-color: #f0c36d; font-size: 14px; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>文字おこし</h1>
+  <button id="settingsBtn" type="button">設定</button>
+</header>
+
+<main>
+  <div id="unsupported" class="card warn hidden">
+    このブラウザは音声認識に対応していません。Android は Chrome、iPhone は Safari で開いてください。
+  </div>
+
+  <div class="card rec-area">
+    <button id="recBtn" type="button">● 録音開始</button>
+    <div id="status">ボタンを押して話してください</div>
+    <div id="interim"></div>
+    <label class="opt"><input type="checkbox" id="timeOpt"> 行の先頭に時刻を付ける</label>
+  </div>
+
+  <div class="card">
+    <div class="tabs">
+      <button type="button" id="tabRaw" class="active">原文</button>
+      <button type="button" id="tabFixed">校正後</button>
+    </div>
+
+    <div id="paneRaw">
+      <textarea id="raw" placeholder="ここに認識した文字が入ります。手で直すこともできます。"></textarea>
+      <div class="count" id="rawCount">0 文字</div>
+      <div class="row">
+        <button type="button" id="proofBtn" class="btn-primary">Claude で校正</button>
+      </div>
+      <div class="row">
+        <button type="button" id="copyRaw">コピー</button>
+        <button type="button" id="saveRaw">保存</button>
+        <button type="button" id="clearBtn" class="btn-danger">全部消す</button>
+      </div>
+    </div>
+
+    <div id="paneFixed" class="hidden">
+      <textarea id="fixed" placeholder="「Claude で校正」を押すと、ここに直した文章が入ります。"></textarea>
+      <div class="count" id="fixedCount">0 文字</div>
+      <div class="row">
+        <button type="button" id="copyFixed" class="btn-primary">コピー</button>
+        <button type="button" id="saveFixed">保存</button>
+      </div>
+      <div class="row">
+        <button type="button" id="adoptBtn">校正後を原文にする</button>
+        <button type="button" id="undoBtn" disabled>元に戻す</button>
+      </div>
+    </div>
+  </div>
+</main>
+
+<dialog id="settings">
+  <h2>設定</h2>
+  <label>Claude API キー
+    <input type="password" id="apiKey" placeholder="sk-ant-..." autocomplete="off">
+  </label>
+  <label>モデル
+    <select id="model">
+      <option value="claude-sonnet-5-5">Claude Sonnet 5.5（おすすめ）</option>
+      <option value="claude-opus-5-5">Claude Opus 5.5（高精度・高め）</option>
+      <option value="claude-haiku-5-5">Claude Haiku 5.5（速い・安い）</option>
+    </select>
+  </label>
+  <label>よく出る言葉（人名・専門用語など。読点区切り）
+    <input type="text" id="terms" placeholder="例：山田太郎、〇〇株式会社">
+  </label>
+  <p class="note">キーはこの端末の中にだけ保存され、Anthropic 以外には送られません。</p>
+  <div class="row">
+    <button type="button" id="settingsCancel">閉じる</button>
+    <button type="button" id="settingsSave" class="btn-primary">保存</button>
+  </div>
+</dialog>
+
+<div id="toast"></div>
+
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const LS = {
+    raw: 'mojiokoshi.raw',
+    fixed: 'mojiokoshi.fixed',
+    key: 'mojiokoshi.apiKey',
+    model: 'mojiokoshi.model',
+    terms: 'mojiokoshi.terms',
+    time: 'mojiokoshi.timeOpt',
+  };
+
+  const raw = $('raw'), fixed = $('fixed');
+  const recBtn = $('recBtn'), statusEl = $('status'), interimEl = $('interim');
+
+  // ---------- 保存と読み込み ----------
+  raw.value = localStorage.getItem(LS.raw) || '';
+  fixed.value = localStorage.getItem(LS.fixed) || '';
+  $('timeOpt').checked = localStorage.getItem(LS.time) === '1';
+
+  const updateCounts = () => {
+    $('rawCount').textContent = raw.value.length + ' 文字';
+    $('fixedCount').textContent = fixed.value.length + ' 文字';
+  };
+  const saveRaw = () => { localStorage.setItem(LS.raw, raw.value); updateCounts(); };
+  const saveFixed = () => { localStorage.setItem(LS.fixed, fixed.value); updateCounts(); };
+  raw.addEventListener('input', saveRaw);
+  fixed.addEventListener('input', saveFixed);
+  $('timeOpt').addEventListener('change', (e) => localStorage.setItem(LS.time, e.target.checked ? '1' : '0'));
+  updateCounts();
+
+  const toast = (msg) => {
+    const t = $('toast');
+    t.textContent = msg;
+    t.classList.add('show');
+    clearTimeout(toast.timer);
+    toast.timer = setTimeout(() => t.classList.remove('show'), 2200);
+  };
+
+  // ---------- タブ ----------
+  const showTab = (name) => {
+    const isRaw = name === 'raw';
+    $('tabRaw').classList.toggle('active', isRaw);
+    $('tabFixed').classList.toggle('active', !isRaw);
+    $('paneRaw').classList.toggle('hidden', !isRaw);
+    $('paneFixed').classList.toggle('hidden', isRaw);
+  };
+  $('tabRaw').onclick = () => showTab('raw');
+  $('tabFixed').onclick = () => showTab('fixed');
+
+  // ---------- 音声認識 ----------
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  let recog = null, recording = false, wakeLock = null;
+
+  const timeStamp = () => {
+    const d = new Date();
+    return '[' + [d.getHours(), d.getMinutes(), d.getSeconds()].map(n => String(n).padStart(2, '0')).join(':') + '] ';
+  };
+
+  const appendText = (text) => {
+    text = text.trim();
+    if (!text) return;
+    const prefix = $('timeOpt').checked ? timeStamp() : '';
+    if (raw.value && !raw.value.endsWith('\n')) raw.value += '\n';
+    raw.value += prefix + text;
+    raw.scrollTop = raw.scrollHeight;
+    saveRaw();
+  };
+
+  const setRecUI = (on) => {
+    recBtn.classList.toggle('recording', on);
+    recBtn.textContent = on ? '■ 録音停止' : '● 録音開始';
+    statusEl.innerHTML = on ? '<span class="dot"></span>聞き取り中…' : 'ボタンを押して話してください';
+    if (!on) interimEl.textContent = '';
+  };
+
+  const requestWakeLock = async () => {
+    try { if ('wakeLock' in navigator) wakeLock = await navigator.wakeLock.request('screen'); } catch (e) {}
+  };
+  const releaseWakeLock = () => { try { wakeLock && wakeLock.release(); } catch (e) {} wakeLock = null; };
+
+  if (!SR) {
+    $('unsupported').classList.remove('hidden');
+    recBtn.disabled = true;
+  } else {
+    recog = new SR();
+    recog.lang = 'ja-JP';
+    recog.continuous = true;
+    recog.interimResults = true;
+
+    recog.onresult = (e) => {
+      let interim = '';
+      for (let i = e.resultIndex; i < e.results.length; i++) {
+        const r = e.results[i];
+        if (r.isFinal) appendText(r[0].transcript);
+        else interim += r[0].transcript;
+      }
+      interimEl.textContent = interim;
+    };
+    recog.onerror = (e) => {
+      if (e.error === 'not-allowed' || e.error === 'service-not-allowed') {
+        recording = false;
+        setRecUI(false);
+        releaseWakeLock();
+        toast('マイクの使用が許可されていません');
+      } else if (e.error !== 'no-speech' && e.error !== 'aborted') {
+        statusEl.textContent = 'エラー：' + e.error;
+      }
+    };
+    // スマホでは数十秒で止まるので、録音中なら自動で再開する
+    recog.onend = () => {
+      interimEl.textContent = '';
+      if (recording) {
+        try { recog.start(); } catch (e) { setTimeout(() => { try { recog.start(); } catch (_) {} }, 300); }
+      }
+    };
+
+    recBtn.onclick = () => {
+      if (recording) {
+        recording = false;
+        recog.stop();
+        setRecUI(false);
+        releaseWakeLock();
+      } else {
+        recording = true;
+        try { recog.start(); } catch (e) {}
+        setRecUI(true);
+        requestWakeLock();
+        showTab('raw');
+      }
+    };
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible' && recording) requestWakeLock();
+    });
+  }
+
+  // ---------- コピー・保存・消去 ----------
+  const copy = async (text) => {
+    if (!text) return toast('文字がありません');
+    try { await navigator.clipboard.writeText(text); toast('コピーしました'); }
+    catch (e) { toast('コピーできませんでした'); }
+  };
+  const download = (text, label) => {
+    if (!text) return toast('文字がありません');
+    const d = new Date();
+    const pad = (n) => String(n).padStart(2, '0');
+    const name = `文字おこし_${label}_${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}_${pad(d.getHours())}${pad(d.getMinutes())}.txt`;
+    const blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = name;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  };
+  $('copyRaw').onclick = () => copy(raw.value);
+  $('copyFixed').onclick = () => copy(fixed.value);
+  $('saveRaw').onclick = () => download(raw.value, '原文');
+  $('saveFixed').onclick = () => download(fixed.value, '校正後');
+  $('clearBtn').onclick = () => {
+    if (!raw.value && !fixed.value) return;
+    if (!confirm('原文と校正後の文章を全部消します。よろしいですか。')) return;
+    raw.value = ''; fixed.value = '';
+    saveRaw(); saveFixed();
+    toast('消しました');
+  };
+
+  let undoText = null;
+  $('adoptBtn').onclick = () => {
+    if (!fixed.value) return toast('校正後の文章がありません');
+    undoText = raw.value;
+    raw.value = fixed.value;
+    saveRaw();
+    $('undoBtn').disabled = false;
+    showTab('raw');
+    toast('原文を置き換えました');
+  };
+  $('undoBtn').onclick = () => {
+    if (undoText === null) return;
+    raw.value = undoText;
+    undoText = null;
+    saveRaw();
+    $('undoBtn').disabled = true;
+    showTab('raw');
+    toast('元に戻しました');
+  };
+
+  // ---------- 設定 ----------
+  const dlg = $('settings');
+  const openSettings = () => {
+    $('apiKey').value = localStorage.getItem(LS.key) || '';
+    $('model').value = localStorage.getItem(LS.model) || 'claude-sonnet-5-5';
+    $('terms').value = localStorage.getItem(LS.terms) || '';
+    dlg.showModal();
+  };
+  $('settingsBtn').onclick = openSettings;
+  $('settingsCancel').onclick = () => dlg.close();
+  $('settingsSave').onclick = () => {
+    localStorage.setItem(LS.key, $('apiKey').value.trim());
+    localStorage.setItem(LS.model, $('model').value);
+    localStorage.setItem(LS.terms, $('terms').value.trim());
+    dlg.close();
+    toast('保存しました');
+  };
+
+  // ---------- Claude で校正 ----------
+  const SYSTEM_PROMPT = `あなたは日本語の文字おこし原稿の校正者です。音声認識で作った原稿を、読みやすく正確な文章に直してください。
+
+【直すこと】
+- 誤字・脱字を直す
+- 同じ読みの漢字の取り違え（例：以外／意外、確率／確立、機会／機械）を、文脈から正しく直す
+- 音声認識の聞き間違いと思われる語を、文脈から最も自然な語に直す
+- 句読点（、。）を適切に付ける。疑問文には「？」を付けてよい
+- 「えー」「えっと」「あの」「その」「まあ」「なんか」「うーん」など、意味のないつなぎ言葉を消す（意味のある「その」「あの」は残す）
+- 言いよどみ・同じ語の繰り返し（例：「わたし、わたしは」）を1つにまとめる
+- 話題が変わるところで改行する
+
+【してはいけないこと】
+- 意味や内容を変えない。話し手の言い回し・口調・方言・敬語の程度は残す
+- 要約しない。文を足さない。削るのはつなぎ言葉と言いよどみだけにする
+- 行頭の「[12:34:56]」のような時刻はそのまま残す
+- 説明・前置き・注釈を付けない。直した本文だけを出力する`;
+
+  $('proofBtn').onclick = async () => {
+    const text = raw.value.trim();
+    if (!text) return toast('原文がありません');
+    const key = localStorage.getItem(LS.key);
+    if (!key) { toast('先に API キーを設定してください'); return openSettings(); }
+
+    const model = localStorage.getItem(LS.model) || 'claude-sonnet-5-5';
+    const terms = localStorage.getItem(LS.terms);
+    let system = SYSTEM_PROMPT;
+    if (terms) system += `\n\n【よく出る言葉】次の表記を優先して使う：${terms}`;
+
+    const btn = $('proofBtn');
+    btn.disabled = true;
+    btn.textContent = '校正中…';
+    fixed.value = '';
+    saveFixed();
+    showTab('fixed');
+
+    try {
+      const res = await fetch('https://api.anthropic.com/v1/messages', {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          'x-api-key': key,
+          'anthropic-version': '2023-06-01',
+          'anthropic-dangerous-direct-browser-access': 'true',
+        },
+        body: JSON.stringify({
+          model,
+          max_tokens: 16000,
+          stream: true,
+          system,
+          messages: [{ role: 'user', content: `<原稿>\n${text}\n</原稿>` }],
+        }),
+      });
+
+      if (!res.ok) {
+        let msg = res.status + ' ' + res.statusText;
+        try { const j = await res.json(); msg = j.error?.message || msg; } catch (e) {}
+        if (res.status === 401) msg = 'API キーが正しくありません';
+        if (res.status === 429) msg = '回数の上限に達しました。少し待ってください';
+        if (res.status === 400 && /credit/i.test(msg)) msg = 'クレジット残高が足りません';
+        throw new Error(msg);
+      }
+
+      // ストリーミングで少しずつ表示する
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let buf = '';
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buf += decoder.decode(value, { stream: true });
+        const lines = buf.split('\n');
+        buf = lines.pop();
+        for (const line of lines) {
+          if (!line.startsWith('data:')) continue;
+          const data = line.slice(5).trim();
+          if (!data) continue;
+          let ev;
+          try { ev = JSON.parse(data); } catch (e) { continue; }
+          if (ev.type === 'content_block_delta' && ev.delta?.type === 'text_delta') {
+            fixed.value += ev.delta.text;
+            fixed.scrollTop = fixed.scrollHeight;
+          } else if (ev.type === 'error') {
+            throw new Error(ev.error?.message || 'エラーが起きました');
+          }
+        }
+      }
+      fixed.value = fixed.value.replace(/^\s*<\/?原稿>\s*/g, '').replace(/\s*<\/原稿>\s*$/g, '').trim();
+      saveFixed();
+      toast('校正が終わりました');
+    } catch (e) {
+      toast('校正できませんでした：' + e.message);
+      saveFixed();
+    } finally {
+      btn.disabled = false;
+      btn.textContent = 'Claude で校正';
+    }
+  };
+})();
+</script>
+</body>
+</html>
