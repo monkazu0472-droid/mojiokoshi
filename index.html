@@ -109,6 +109,8 @@
   #timer { font-variant-numeric: tabular-nums; font-size: 18px; color: var(--text); font-weight: 600; }
   #mode { font-size: 12px; color: var(--sub); margin-top: 2px; }
   #interim { color: #888; font-size: 15px; min-height: 1.6em; margin-top: 4px; }
+  #partial { color: #777; font-size: 16px; line-height: 1.6; margin-top: 4px; padding: 6px 8px; background: #f2f4f7; border-radius: 6px; }
+  #partial:empty { display: none; }
   .dot {
     display: inline-block; width: 10px; height: 10px; border-radius: 50%;
     background: var(--accent); margin-right: 6px; animation: blink 1s infinite;
@@ -227,6 +229,7 @@
       <div class="row"><button type="button" id="loadCancel">やめる</button></div>
     </div>
     <div id="interim"></div>
+    <div id="partial"></div>
   </div>
 
   <div class="card">
@@ -802,18 +805,53 @@
   };
 
   // ---------- 高精度方式のマイク取り込み ----------
-  const live = { ctx: null, stream: null, proc: null, chunks: [], len: 0, voiceLen: 0, silence: 0, noise: 0.005, target: null };
+  const live = {
+    ctx: null, stream: null, proc: null, chunks: [], len: 0, voiceLen: 0, silence: 0, noise: 0.005, target: null,
+    chunkId: 0, doneUpTo: -1, partialId: -1, partialBusy: false, lastPartial: 0,
+  };
+  const partialEl = $('partial');
+  const clearPartial = () => { partialEl.textContent = ''; live.partialId = -1; };
 
-  const flushChunk = () => {
-    if (!live.len) return;
+  const joinChunks = () => {
     const audio = new Float32Array(live.len);
     let o = 0;
     live.chunks.forEach((c) => { audio.set(c, o); o += c.length; });
+    return audio;
+  };
+
+  // 話している途中の音声を仮に文字にする（確定の処理を待たせないよう、手が空いているときだけ）
+  const runPartial = () => {
+    const id = live.chunkId;
+    const audio = joinChunks();
+    live.partialBusy = true;
+    live.lastPartial = Date.now();
+    const p = whisper.chain.then(() => new Promise((resolve, reject) => {
+      const jid = ++whisper.seq;
+      whisper.jobs.set(jid, { resolve, reject });
+      whisper.worker.postMessage({ type: 'run', id: jid, audio }, [audio.buffer]);
+    }));
+    whisper.chain = p.catch(() => {});
+    p.then((t) => {
+      // すでに確定した区切りの仮の文字は出さない
+      if (id <= live.doneUpTo || state !== 'recording') return;
+      const text = cleanText(t).replace(/。$/, '');
+      if (text) { partialEl.textContent = text + ' …'; live.partialId = id; }
+    }).catch(() => {}).finally(() => { live.partialBusy = false; });
+  };
+
+  const flushChunk = () => {
+    if (!live.len) return;
+    const audio = joinChunks();
     const voiced = live.voiceLen >= 16000 * 0.3;
+    const cid = live.chunkId++;
     live.chunks = []; live.len = 0; live.voiceLen = 0; live.silence = 0;
-    if (!voiced) return;
+    if (!voiced) { if (live.partialId === cid) clearPartial(); return; }
     const target = live.target, stamp = live.stamp;
-    transcribe(audio).then((t) => appendTo(target, t, stamp)).catch((e) => toast('文字にできませんでした：' + e.message));
+    transcribe(audio).then((t) => {
+      appendTo(target, t, stamp);
+      live.doneUpTo = Math.max(live.doneUpTo, cid);
+      if (live.partialId <= cid) clearPartial();
+    }).catch((e) => toast('文字にできませんでした：' + e.message));
   };
 
   const startLive = async () => {
@@ -848,11 +886,16 @@
       const sec = live.len / 16000, sil = live.silence / 16000;
       // 処理の回数を減らすため、ある程度たまってから話の切れ目（0.6秒の無音）で区切る。28秒で必ず区切る。
       // 1回の処理が遅い（CPU で動かしている）ときは、長めにためて処理が話す速さに追いつくようにする
-      const minSec = whisper.cfg && whisper.cfg.kind === 'reazon' ? 8 : whisper.avgMs > 6000 ? 20 : 8;
-      const maxSec = whisper.cfg && whisper.cfg.kind === 'reazon' ? 25 : 28;
+      const isReazon = whisper.cfg && whisper.cfg.kind === 'reazon';
+      const minSec = isReazon ? 6 : whisper.avgMs > 6000 ? 20 : 8;
+      const maxSec = isReazon ? 15 : 28;
       if ((sec >= minSec && sil >= 0.6) || sec >= maxSec) flushChunk();
       // 無音だけが長く続いたら捨てる
       else if (!live.voiceLen && sec >= 5) { live.chunks = []; live.len = 0; live.silence = 0; }
+      // 速く動くモデルなら、2秒ごとに途中の文字を仮に出す
+      else if ((isReazon || (whisper.cfg && whisper.cfg.device === 'webgpu'))
+        && !live.partialBusy && whisper.queued === 0 && live.voiceLen >= 16000
+        && Date.now() - live.lastPartial > 2000) runPartial();
     };
     src.connect(proc);
     proc.connect(live.ctx.destination);
