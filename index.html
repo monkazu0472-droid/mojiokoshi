@@ -15,6 +15,7 @@
     --line: #d5d9e0;
     --text: #222;
     --sub: #666;
+    --fs: 17px;
   }
   * { box-sizing: border-box; }
   body {
@@ -29,15 +30,15 @@
   header {
     background: var(--main);
     color: #fff;
-    padding: 10px 16px;
+    padding: 10px 12px;
     display: flex;
     align-items: center;
-    justify-content: space-between;
+    gap: 8px;
     position: sticky;
     top: 0;
     z-index: 10;
   }
-  header h1 { font-size: 18px; margin: 0; font-weight: 600; }
+  header h1 { font-size: 18px; margin: 0; font-weight: 600; flex: 1; }
   header button {
     background: transparent;
     color: #fff;
@@ -54,36 +55,36 @@
     padding: 12px;
     margin-bottom: 12px;
   }
-  .rec-area { text-align: center; }
-  #recBtn {
-    width: 100%;
-    padding: 18px;
-    font-size: 20px;
+  #title {
+    width: 100%; font-size: 16px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px;
+    font-weight: 600; margin-bottom: 10px;
+  }
+  .rec-buttons { display: flex; gap: 8px; }
+  .rec-buttons button {
+    flex: 1;
+    padding: 16px 8px;
+    font-size: 19px;
     font-weight: 700;
     border: none;
     border-radius: 10px;
-    background: var(--main);
     color: #fff;
   }
-  #recBtn.recording { background: var(--accent); }
-  #status { margin-top: 8px; font-size: 14px; color: var(--sub); min-height: 1.6em; }
+  #recBtn { background: var(--main); }
+  #recBtn.recording { background: #7f8c8d; }
+  #stopBtn { background: var(--accent); flex: 0 0 34%; }
+  .rec-info { display: flex; justify-content: space-between; align-items: center; margin-top: 8px; font-size: 14px; color: var(--sub); }
+  #timer { font-variant-numeric: tabular-nums; font-size: 18px; color: var(--text); font-weight: 600; }
   #interim { color: #888; font-size: 15px; min-height: 1.6em; margin-top: 4px; }
   .dot {
     display: inline-block; width: 10px; height: 10px; border-radius: 50%;
     background: var(--accent); margin-right: 6px; animation: blink 1s infinite;
   }
   @keyframes blink { 50% { opacity: .2; } }
-  .tabs { display: flex; gap: 4px; margin-bottom: 8px; }
-  .tabs button {
-    flex: 1; padding: 10px; font-size: 15px;
-    border: 1px solid var(--line); background: #eef0f3; border-radius: 8px 8px 0 0; color: var(--sub);
-  }
-  .tabs button.active { background: var(--card); color: var(--main); font-weight: 700; border-bottom-color: var(--card); }
   textarea {
     width: 100%;
-    min-height: 40vh;
-    font-size: 16px;
-    line-height: 1.7;
+    min-height: 45vh;
+    font-size: var(--fs);
+    line-height: 1.75;
     padding: 10px;
     border: 1px solid var(--line);
     border-radius: 8px;
@@ -91,32 +92,46 @@
     font-family: inherit;
   }
   .row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
-  .row button, .btn {
-    flex: 1 1 auto;
-    padding: 12px 10px;
+  .row button {
+    flex: 1 1 22%;
+    padding: 12px 6px;
     font-size: 15px;
     border: 1px solid var(--line);
     background: #fff;
     border-radius: 8px;
     color: var(--text);
-    min-width: 30%;
   }
   .btn-primary { background: var(--main) !important; color: #fff !important; border-color: var(--main) !important; font-weight: 700; }
   .btn-danger { color: var(--accent) !important; }
-  button:disabled { opacity: .5; }
-  .opt { font-size: 14px; color: var(--sub); display: flex; align-items: center; gap: 6px; margin-top: 8px; }
+  button:disabled { opacity: .45; }
   .count { font-size: 13px; color: var(--sub); text-align: right; margin-top: 4px; }
   .hidden { display: none !important; }
   dialog {
-    border: none; border-radius: 12px; padding: 16px; width: min(92vw, 480px);
+    border: none; border-radius: 12px; padding: 16px; width: min(94vw, 560px); max-height: 90vh;
   }
   dialog::backdrop { background: rgba(0,0,0,.4); }
   dialog h2 { font-size: 17px; margin: 0 0 10px; }
-  dialog label { display: block; font-size: 14px; margin-top: 10px; color: var(--sub); }
-  dialog input, dialog select {
+  dialog label { display: block; font-size: 14px; margin-top: 12px; color: var(--sub); }
+  dialog input[type=text], dialog input[type=search], dialog textarea {
     width: 100%; padding: 10px; font-size: 16px; border: 1px solid var(--line); border-radius: 8px; margin-top: 4px;
   }
-  .note { font-size: 13px; color: var(--sub); margin-top: 8px; }
+  dialog textarea { min-height: 120px; font-size: 15px; }
+  .check { display: flex !important; align-items: center; gap: 8px; color: var(--text) !important; font-size: 15px !important; }
+  .check input { width: 20px; height: 20px; }
+  .seg { display: flex; gap: 6px; margin-top: 4px; }
+  .seg button { flex: 1; padding: 8px; border: 1px solid var(--line); background: #fff; border-radius: 8px; font-size: 15px; }
+  .seg button.active { background: var(--main); color: #fff; border-color: var(--main); }
+  .note { font-size: 13px; color: var(--sub); margin: 4px 0 0; }
+  #list { list-style: none; padding: 0; margin: 10px 0 0; max-height: 58vh; overflow-y: auto; }
+  #list li {
+    border: 1px solid var(--line); border-radius: 8px; padding: 10px; margin-bottom: 8px; cursor: pointer;
+  }
+  #list li.current { border-color: var(--main); border-width: 2px; }
+  #list .t { font-weight: 700; }
+  #list .m { font-size: 12px; color: var(--sub); }
+  #list .s { font-size: 14px; color: #444; margin-top: 4px; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+  mark { background: #ffe58a; }
+  .empty { color: var(--sub); text-align: center; padding: 20px 0; }
   #toast {
     position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%);
     background: rgba(0,0,0,.8); color: #fff; padding: 8px 16px; border-radius: 20px;
@@ -130,6 +145,7 @@
 
 <header>
   <h1>文字おこし</h1>
+  <button id="listBtn" type="button">記録一覧</button>
   <button id="settingsBtn" type="button">設定</button>
 </header>
 
@@ -138,74 +154,62 @@
     このブラウザは音声認識に対応していません。Android は Chrome、iPhone は Safari で開いてください。
   </div>
 
-  <div class="card rec-area">
-    <button id="recBtn" type="button">● 録音開始</button>
-    <div id="status">ボタンを押して話してください</div>
+  <div class="card">
+    <input type="text" id="title" placeholder="題名">
+    <div class="rec-buttons">
+      <button id="recBtn" type="button">● 録音開始</button>
+      <button id="stopBtn" type="button" class="hidden">■ 終了</button>
+    </div>
+    <div class="rec-info">
+      <span id="status">ボタンを押して話してください</span>
+      <span id="timer">00:00</span>
+    </div>
     <div id="interim"></div>
-    <label class="opt"><input type="checkbox" id="timeOpt"> 行の先頭に時刻を付ける</label>
   </div>
 
   <div class="card">
-    <div class="tabs">
-      <button type="button" id="tabRaw" class="active">原文</button>
-      <button type="button" id="tabFixed">校正後</button>
+    <textarea id="text" placeholder="ここに認識した文字が入ります。手で直すこともできます。"></textarea>
+    <div class="count" id="count">0 文字</div>
+    <div class="row">
+      <button type="button" id="copyBtn">コピー</button>
+      <button type="button" id="shareBtn" class="btn-primary">共有</button>
+      <button type="button" id="saveBtn">保存</button>
     </div>
-
-    <div id="paneRaw">
-      <textarea id="raw" placeholder="ここに認識した文字が入ります。手で直すこともできます。"></textarea>
-      <div class="count" id="rawCount">0 文字</div>
-      <div class="row">
-        <button type="button" id="freeBtn" class="btn-primary">Claude で校正</button>
-      </div>
-      <div class="row">
-        <button type="button" id="copyRaw">コピー</button>
-        <button type="button" id="saveRaw">保存</button>
-        <button type="button" id="clearBtn" class="btn-danger">全部消す</button>
-      </div>
-    </div>
-
-    <div id="paneFixed" class="hidden">
-      <textarea id="fixed" placeholder="Claude で直した文章がここに入ります。"></textarea>
-      <div class="count" id="fixedCount">0 文字</div>
-      <div class="row">
-        <button type="button" id="pasteFixed" class="btn-primary">Claude の結果を貼り付け</button>
-      </div>
-      <div class="row">
-        <button type="button" id="copyFixed">コピー</button>
-        <button type="button" id="saveFixed">保存</button>
-      </div>
-      <div class="row">
-        <button type="button" id="adoptBtn">校正後を原文にする</button>
-        <button type="button" id="undoBtn" disabled>元に戻す</button>
-      </div>
+    <div class="row">
+      <button type="button" id="newBtn">新しい記録</button>
+      <button type="button" id="deleteBtn" class="btn-danger">この記録を消す</button>
     </div>
   </div>
 </main>
 
-<dialog id="settings">
-  <h2>設定</h2>
-  <label>よく出る言葉（人名・専門用語など。読点区切り）
-    <input type="text" id="terms" placeholder="例：山田太郎、〇〇株式会社">
-  </label>
-  <p class="note">校正のとき、ここに書いた表記を優先するよう Claude に伝えます。</p>
+<dialog id="listDlg">
+  <h2>記録一覧</h2>
+  <input type="search" id="search" placeholder="言葉で探す">
+  <ul id="list"></ul>
   <div class="row">
-    <button type="button" id="settingsCancel">閉じる</button>
-    <button type="button" id="settingsSave" class="btn-primary">保存</button>
+    <button type="button" id="listClose">閉じる</button>
   </div>
 </dialog>
 
-<dialog id="freeDlg">
-  <h2>Claude アプリで校正</h2>
-  <p>校正の指示と原文をコピーしました。</p>
-  <ol style="padding-left:1.2em;font-size:15px;">
-    <li>下のボタンで Claude を開く</li>
-    <li>入力欄に貼り付けて送る</li>
-    <li>返ってきた文章をコピーする</li>
-    <li>このアプリに戻り「Claude の結果を貼り付け」を押す</li>
-  </ol>
+<dialog id="settings">
+  <h2>設定</h2>
+  <label class="check"><input type="checkbox" id="optPunct"> 句読点を自動で付ける</label>
+  <label class="check"><input type="checkbox" id="optFiller"> つなぎ言葉（えー・あのー など）を消す</label>
+  <label class="check"><input type="checkbox" id="optTime"> 行の先頭に時刻を付ける</label>
+  <label>文字の大きさ
+    <div class="seg" id="fontSeg">
+      <button type="button" data-fs="15px">小</button>
+      <button type="button" data-fs="17px">中</button>
+      <button type="button" data-fs="21px">大</button>
+    </div>
+  </label>
+  <label>置き換え辞書（1行に1つ「まちがい→ただしい」）
+    <textarea id="dict" placeholder="かいぎ室→会議室&#10;山田たろう→山田太郎"></textarea>
+  </label>
+  <p class="note">これから認識する文字に使います。すでにある文字は変わりません。</p>
   <div class="row">
-    <button type="button" id="freeClose">閉じる</button>
-    <a id="openClaude" class="btn btn-primary" href="https://claude.ai/new" target="_blank" rel="noopener" style="text-align:center;text-decoration:none;">Claude を開く</a>
+    <button type="button" id="settingsCancel">閉じる</button>
+    <button type="button" id="settingsSave" class="btn-primary">保存</button>
   </div>
 </dialog>
 
@@ -214,31 +218,74 @@
 <script>
 (() => {
   const $ = (id) => document.getElementById(id);
-  const LS = {
-    raw: 'mojiokoshi.raw',
-    fixed: 'mojiokoshi.fixed',
-    terms: 'mojiokoshi.terms',
-    time: 'mojiokoshi.timeOpt',
+  const K = {
+    records: 'mojiokoshi.records',
+    current: 'mojiokoshi.currentId',
+    settings: 'mojiokoshi.settings',
   };
 
-  const raw = $('raw'), fixed = $('fixed');
-  const recBtn = $('recBtn'), statusEl = $('status'), interimEl = $('interim');
+  // ---------- 前の版のデータを引き継ぐ ----------
+  (() => {
+    const oldRaw = localStorage.getItem('mojiokoshi.raw');
+    if (oldRaw && !localStorage.getItem(K.records)) {
+      const now = Date.now();
+      localStorage.setItem(K.records, JSON.stringify([{
+        id: String(now), title: '前の記録', created: now, updated: now, text: oldRaw, duration: 0,
+      }]));
+      localStorage.setItem(K.current, String(now));
+    }
+    const oldTime = localStorage.getItem('mojiokoshi.timeOpt');
+    if (oldTime !== null && !localStorage.getItem(K.settings)) {
+      localStorage.setItem(K.settings, JSON.stringify({ time: oldTime === '1' }));
+    }
+    ['mojiokoshi.raw', 'mojiokoshi.fixed', 'mojiokoshi.terms', 'mojiokoshi.timeOpt',
+     'mojiokoshi.apiKey', 'mojiokoshi.model'].forEach((k) => localStorage.removeItem(k));
+  })();
 
-  // ---------- 保存と読み込み ----------
-  raw.value = localStorage.getItem(LS.raw) || '';
-  fixed.value = localStorage.getItem(LS.fixed) || '';
-  $('timeOpt').checked = localStorage.getItem(LS.time) === '1';
+  // ---------- 設定 ----------
+  const DEFAULT_SETTINGS = { punct: true, filler: true, time: false, fs: '17px', dict: '' };
+  let settings = { ...DEFAULT_SETTINGS, ...JSON.parse(localStorage.getItem(K.settings) || '{}') };
+  const applyFont = () => document.documentElement.style.setProperty('--fs', settings.fs);
+  applyFont();
 
-  const updateCounts = () => {
-    $('rawCount').textContent = raw.value.length + ' 文字';
-    $('fixedCount').textContent = fixed.value.length + ' 文字';
+  // ---------- 記録 ----------
+  let records = JSON.parse(localStorage.getItem(K.records) || '[]');
+  const persist = () => localStorage.setItem(K.records, JSON.stringify(records));
+
+  const pad = (n) => String(n).padStart(2, '0');
+  const fmtDate = (ms) => {
+    const d = new Date(ms);
+    return `${d.getFullYear()}/${pad(d.getMonth() + 1)}/${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
   };
-  const saveRaw = () => { localStorage.setItem(LS.raw, raw.value); updateCounts(); };
-  const saveFixed = () => { localStorage.setItem(LS.fixed, fixed.value); updateCounts(); };
-  raw.addEventListener('input', saveRaw);
-  fixed.addEventListener('input', saveFixed);
-  $('timeOpt').addEventListener('change', (e) => localStorage.setItem(LS.time, e.target.checked ? '1' : '0'));
-  updateCounts();
+  const fmtDur = (sec) => {
+    sec = Math.floor(sec);
+    const h = Math.floor(sec / 3600), m = Math.floor(sec % 3600 / 60), s = sec % 60;
+    return h ? `${h}:${pad(m)}:${pad(s)}` : `${pad(m)}:${pad(s)}`;
+  };
+
+  const newRecord = () => {
+    const now = Date.now();
+    const r = { id: String(now), title: '記録 ' + fmtDate(now), created: now, updated: now, text: '', duration: 0 };
+    records.unshift(r);
+    persist();
+    return r;
+  };
+
+  let current = records.find((r) => r.id === localStorage.getItem(K.current)) || records[0] || newRecord();
+
+  const textEl = $('text'), titleEl = $('title');
+  const showCurrent = () => {
+    localStorage.setItem(K.current, current.id);
+    textEl.value = current.text;
+    titleEl.value = current.title;
+    $('timer').textContent = fmtDur(current.duration);
+    updateCount();
+  };
+  const updateCount = () => { $('count').textContent = textEl.value.length + ' 文字'; };
+  const touch = () => { current.updated = Date.now(); persist(); };
+
+  textEl.addEventListener('input', () => { current.text = textEl.value; touch(); updateCount(); });
+  titleEl.addEventListener('input', () => { current.title = titleEl.value; touch(); });
 
   const toast = (msg) => {
     const t = $('toast');
@@ -248,47 +295,117 @@
     toast.timer = setTimeout(() => t.classList.remove('show'), 2200);
   };
 
-  // ---------- タブ ----------
-  const showTab = (name) => {
-    const isRaw = name === 'raw';
-    $('tabRaw').classList.toggle('active', isRaw);
-    $('tabFixed').classList.toggle('active', !isRaw);
-    $('paneRaw').classList.toggle('hidden', !isRaw);
-    $('paneFixed').classList.toggle('hidden', isRaw);
-  };
-  $('tabRaw').onclick = () => showTab('raw');
-  $('tabFixed').onclick = () => showTab('fixed');
+  // ---------- 認識した文字の整え ----------
+  const FILLER = /(ええっと|えーっと|えーと|ええと|えっと|えー+|あー+|あのー+|あの〜+|そのー+|うーん+|うー+ん|んー+|まあー+)[、。\s]*/g;
+  const FILLER_HEAD = /^(あの|その|まあ|なんか)(\s+|、)/;
 
-  // ---------- 音声認識 ----------
-  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-  let recog = null, recording = false, wakeLock = null;
+  const parseDict = () => settings.dict.split('\n').map((line) => {
+    const m = line.split(/→|->|＝|=/);
+    return m.length >= 2 ? [m[0].trim(), m.slice(1).join('').trim()] : null;
+  }).filter((p) => p && p[0]);
+
+  const cleanText = (s) => {
+    s = s.trim();
+    if (settings.filler) {
+      s = s.replace(FILLER_HEAD, '');
+      s = s.replace(FILLER, '');
+    }
+    for (const [from, to] of parseDict()) s = s.split(from).join(to);
+    if (settings.punct) {
+      // 日本語の間の空白（息つぎ）を読点にする
+      s = s.replace(/([^\x00-\x7F])\s+(?=[^\x00-\x7F])/g, '$1、');
+      s = s.replace(/、+/g, '、').replace(/^、|、$/g, '');
+      if (s && !/[。？！?!…]$/.test(s)) {
+        s += /(ですか|ますか|でしょうか|ませんか|か)$/.test(s) ? '？' : '。';
+      }
+    } else {
+      s = s.replace(/([^\x00-\x7F])\s+(?=[^\x00-\x7F])/g, '$1');
+    }
+    return s.trim();
+  };
 
   const timeStamp = () => {
     const d = new Date();
-    return '[' + [d.getHours(), d.getMinutes(), d.getSeconds()].map(n => String(n).padStart(2, '0')).join(':') + '] ';
+    return `[${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}] `;
   };
 
   const appendText = (text) => {
-    text = text.trim();
-    if (!text) return;
-    const prefix = $('timeOpt').checked ? timeStamp() : '';
-    if (raw.value && !raw.value.endsWith('\n')) raw.value += '\n';
-    raw.value += prefix + text;
-    raw.scrollTop = raw.scrollHeight;
-    saveRaw();
+    text = cleanText(text);
+    if (!text || /^[。？]$/.test(text)) return;
+    let v = textEl.value;
+    if (settings.time) {
+      if (v && !v.endsWith('\n')) v += '\n';
+      v += timeStamp() + text;
+    } else {
+      v += text;
+    }
+    textEl.value = v;
+    textEl.scrollTop = textEl.scrollHeight;
+    current.text = v;
+    touch();
+    updateCount();
   };
 
-  const setRecUI = (on) => {
-    recBtn.classList.toggle('recording', on);
-    recBtn.textContent = on ? '■ 録音停止' : '● 録音開始';
-    statusEl.innerHTML = on ? '<span class="dot"></span>聞き取り中…' : 'ボタンを押して話してください';
-    if (!on) interimEl.textContent = '';
-  };
+  // ---------- 録音 ----------
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  const recBtn = $('recBtn'), stopBtn = $('stopBtn'), statusEl = $('status'), interimEl = $('interim');
+  let recog = null, state = 'idle', wakeLock = null, tick = null, startedAt = 0, baseDur = 0;
 
   const requestWakeLock = async () => {
     try { if ('wakeLock' in navigator) wakeLock = await navigator.wakeLock.request('screen'); } catch (e) {}
   };
   const releaseWakeLock = () => { try { wakeLock && wakeLock.release(); } catch (e) {} wakeLock = null; };
+
+  const startTimer = () => {
+    startedAt = Date.now();
+    baseDur = current.duration;
+    tick = setInterval(() => {
+      current.duration = baseDur + (Date.now() - startedAt) / 1000;
+      $('timer').textContent = fmtDur(current.duration);
+    }, 500);
+  };
+  const stopTimer = () => {
+    if (tick) {
+      clearInterval(tick);
+      tick = null;
+      current.duration = baseDur + (Date.now() - startedAt) / 1000;
+      $('timer').textContent = fmtDur(current.duration);
+      persist();
+    }
+  };
+
+  const render = () => {
+    recBtn.classList.toggle('recording', state === 'recording');
+    recBtn.textContent = state === 'recording' ? '‖ 一時停止' : state === 'paused' ? '● 再開' : '● 録音開始';
+    stopBtn.classList.toggle('hidden', state === 'idle');
+    statusEl.innerHTML = state === 'recording' ? '<span class="dot"></span>聞き取り中…'
+      : state === 'paused' ? '一時停止中' : 'ボタンを押して話してください';
+    if (state !== 'recording') interimEl.textContent = '';
+  };
+
+  const startRec = () => {
+    state = 'recording';
+    try { recog.start(); } catch (e) {}
+    startTimer();
+    requestWakeLock();
+    render();
+  };
+  const pauseRec = () => {
+    state = 'paused';
+    recog.stop();
+    stopTimer();
+    releaseWakeLock();
+    render();
+  };
+  const endRec = () => {
+    if (state === 'recording') recog.stop();
+    state = 'idle';
+    stopTimer();
+    releaseWakeLock();
+    render();
+    toast('記録を保存しました');
+  };
+  const stopIfActive = () => { if (state !== 'idle') endRec(); };
 
   if (!SR) {
     $('unsupported').classList.remove('hidden');
@@ -310,9 +427,10 @@
     };
     recog.onerror = (e) => {
       if (e.error === 'not-allowed' || e.error === 'service-not-allowed') {
-        recording = false;
-        setRecUI(false);
+        state = 'idle';
+        stopTimer();
         releaseWakeLock();
+        render();
         toast('マイクの使用が許可されていません');
       } else if (e.error !== 'no-speech' && e.error !== 'aborted') {
         statusEl.textContent = 'エラー：' + e.error;
@@ -321,143 +439,148 @@
     // スマホでは数十秒で止まるので、録音中なら自動で再開する
     recog.onend = () => {
       interimEl.textContent = '';
-      if (recording) {
+      if (state === 'recording') {
         try { recog.start(); } catch (e) { setTimeout(() => { try { recog.start(); } catch (_) {} }, 300); }
       }
     };
 
-    recBtn.onclick = () => {
-      if (recording) {
-        recording = false;
-        recog.stop();
-        setRecUI(false);
-        releaseWakeLock();
-      } else {
-        recording = true;
-        try { recog.start(); } catch (e) {}
-        setRecUI(true);
-        requestWakeLock();
-        showTab('raw');
-      }
-    };
+    recBtn.onclick = () => (state === 'recording' ? pauseRec() : startRec());
+    stopBtn.onclick = endRec;
     document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState === 'visible' && recording) requestWakeLock();
+      if (document.visibilityState === 'visible' && state === 'recording') requestWakeLock();
     });
   }
 
-  // ---------- コピー・保存・消去 ----------
-  const copy = async (text) => {
-    if (!text) return toast('文字がありません');
-    try { await navigator.clipboard.writeText(text); toast('コピーしました'); }
+  // ---------- コピー・共有・保存 ----------
+  const fullText = () => textEl.value.trim();
+  $('copyBtn').onclick = async () => {
+    if (!fullText()) return toast('文字がありません');
+    try { await navigator.clipboard.writeText(fullText()); toast('コピーしました'); }
     catch (e) { toast('コピーできませんでした'); }
   };
-  const download = (text, label) => {
-    if (!text) return toast('文字がありません');
-    const d = new Date();
-    const pad = (n) => String(n).padStart(2, '0');
-    const name = `文字おこし_${label}_${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}_${pad(d.getHours())}${pad(d.getMinutes())}.txt`;
-    const blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
+  $('shareBtn').onclick = async () => {
+    if (!fullText()) return toast('文字がありません');
+    if (navigator.share) {
+      try { await navigator.share({ title: current.title, text: fullText() }); } catch (e) {}
+    } else {
+      try { await navigator.clipboard.writeText(fullText()); toast('共有に対応していないのでコピーしました'); }
+      catch (e) { toast('共有できませんでした'); }
+    }
+  };
+  $('saveBtn').onclick = () => {
+    if (!fullText()) return toast('文字がありません');
+    const safe = (current.title || '文字おこし').replace(/[\\/:*?"<>|]/g, '_');
+    const blob = new Blob([fullText()], { type: 'text/plain;charset=utf-8' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
-    a.download = name;
+    a.download = safe + '.txt';
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   };
-  $('copyRaw').onclick = () => copy(raw.value);
-  $('copyFixed').onclick = () => copy(fixed.value);
-  $('saveRaw').onclick = () => download(raw.value, '原文');
-  $('saveFixed').onclick = () => download(fixed.value, '校正後');
-  $('clearBtn').onclick = () => {
-    if (!raw.value && !fixed.value) return;
-    if (!confirm('原文と校正後の文章を全部消します。よろしいですか。')) return;
-    raw.value = ''; fixed.value = '';
-    saveRaw(); saveFixed();
+
+  // ---------- 新しい記録・消す ----------
+  $('newBtn').onclick = () => {
+    stopIfActive();
+    if (!current.text.trim()) {
+      current.title = '記録 ' + fmtDate(Date.now());
+      current.duration = 0;
+      persist();
+    } else {
+      current = newRecord();
+    }
+    showCurrent();
+    toast('新しい記録にしました');
+  };
+  $('deleteBtn').onclick = () => {
+    if (!confirm(`「${current.title}」を消します。元に戻せません。よろしいですか。`)) return;
+    stopIfActive();
+    records = records.filter((r) => r.id !== current.id);
+    persist();
+    current = records[0] || newRecord();
+    showCurrent();
     toast('消しました');
   };
 
-  let undoText = null;
-  $('adoptBtn').onclick = () => {
-    if (!fixed.value) return toast('校正後の文章がありません');
-    undoText = raw.value;
-    raw.value = fixed.value;
-    saveRaw();
-    $('undoBtn').disabled = false;
-    showTab('raw');
-    toast('原文を置き換えました');
-  };
-  $('undoBtn').onclick = () => {
-    if (undoText === null) return;
-    raw.value = undoText;
-    undoText = null;
-    saveRaw();
-    $('undoBtn').disabled = true;
-    showTab('raw');
-    toast('元に戻しました');
-  };
+  // ---------- 記録一覧・検索 ----------
+  const esc = (s) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const mark = (s, q) => (q ? esc(s).split(esc(q)).join(`<mark>${esc(q)}</mark>`) : esc(s));
 
-  // ---------- 設定 ----------
+  const renderList = () => {
+    const q = $('search').value.trim();
+    const list = $('list');
+    const hits = records
+      .filter((r) => !q || r.title.includes(q) || r.text.includes(q))
+      .sort((a, b) => b.updated - a.updated);
+    if (!hits.length) {
+      list.innerHTML = `<li class="empty" style="border:none;cursor:default">${q ? '見つかりません' : '記録がありません'}</li>`;
+      return;
+    }
+    list.innerHTML = hits.map((r) => {
+      let snip = r.text.replace(/\s+/g, ' ');
+      const i = q ? snip.indexOf(q) : -1;
+      snip = i > 20 ? '…' + snip.slice(i - 20, i + 80) : snip.slice(0, 100);
+      return `<li data-id="${r.id}" class="${r.id === current.id ? 'current' : ''}">
+        <div class="t">${mark(r.title, q)}</div>
+        <div class="m">${fmtDate(r.created)}　${fmtDur(r.duration)}　${r.text.length}文字</div>
+        <div class="s">${mark(snip, q) || '（まだ文字がありません）'}</div>
+      </li>`;
+    }).join('');
+  };
+  $('listBtn').onclick = () => { $('search').value = ''; renderList(); $('listDlg').showModal(); };
+  $('listClose').onclick = () => $('listDlg').close();
+  $('search').addEventListener('input', renderList);
+  $('list').addEventListener('click', (e) => {
+    const li = e.target.closest('li[data-id]');
+    if (!li) return;
+    if (li.dataset.id !== current.id) {
+      stopIfActive();
+      current = records.find((r) => r.id === li.dataset.id);
+      showCurrent();
+    }
+    $('listDlg').close();
+  });
+
+  // ---------- 設定画面 ----------
   const dlg = $('settings');
-  const openSettings = () => {
-    $('terms').value = localStorage.getItem(LS.terms) || '';
+  let fsChoice = settings.fs;
+  const renderFontSeg = () => {
+    document.querySelectorAll('#fontSeg button').forEach((b) => b.classList.toggle('active', b.dataset.fs === fsChoice));
+  };
+  $('fontSeg').addEventListener('click', (e) => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    fsChoice = b.dataset.fs;
+    renderFontSeg();
+  });
+  $('settingsBtn').onclick = () => {
+    $('optPunct').checked = settings.punct;
+    $('optFiller').checked = settings.filler;
+    $('optTime').checked = settings.time;
+    $('dict').value = settings.dict;
+    fsChoice = settings.fs;
+    renderFontSeg();
     dlg.showModal();
   };
-  $('settingsBtn').onclick = openSettings;
   $('settingsCancel').onclick = () => dlg.close();
   $('settingsSave').onclick = () => {
-    localStorage.setItem(LS.terms, $('terms').value.trim());
+    settings = {
+      punct: $('optPunct').checked,
+      filler: $('optFiller').checked,
+      time: $('optTime').checked,
+      fs: fsChoice,
+      dict: $('dict').value.trim(),
+    };
+    localStorage.setItem(K.settings, JSON.stringify(settings));
+    applyFont();
     dlg.close();
     toast('保存しました');
   };
 
-  // ---------- Claude で校正 ----------
-  const SYSTEM_PROMPT = `あなたは日本語の文字おこし原稿の校正者です。音声認識で作った原稿を、読みやすく正確な文章に直してください。
+  // 画面を閉じる前に経過時間を残す
+  window.addEventListener('pagehide', () => { if (tick) stopTimer(); });
 
-【直すこと】
-- 誤字・脱字を直す
-- 同じ読みの漢字の取り違え（例：以外／意外、確率／確立、機会／機械）を、文脈から正しく直す
-- 音声認識の聞き間違いと思われる語を、文脈から最も自然な語に直す
-- 句読点（、。）を適切に付ける。疑問文には「？」を付けてよい
-- 「えー」「えっと」「あの」「その」「まあ」「なんか」「うーん」など、意味のないつなぎ言葉を消す（意味のある「その」「あの」は残す）
-- 言いよどみ・同じ語の繰り返し（例：「わたし、わたしは」）を1つにまとめる
-- 話題が変わるところで改行する
-
-【してはいけないこと】
-- 意味や内容を変えない。話し手の言い回し・口調・方言・敬語の程度は残す
-- 要約しない。文を足さない。削るのはつなぎ言葉と言いよどみだけにする
-- 行頭の「[12:34:56]」のような時刻はそのまま残す
-- 説明・前置き・注釈を付けない。直した本文だけを出力する`;
-
-  // ---------- 無料：Claude アプリに貼り付けて校正 ----------
-  const buildPrompt = (text) => {
-    const terms = localStorage.getItem(LS.terms);
-    let p = SYSTEM_PROMPT;
-    if (terms) p += `\n\n【よく出る言葉】次の表記を優先して使う：${terms}`;
-    return p + `\n\n<原稿>\n${text}\n</原稿>`;
-  };
-  const freeDlg = $('freeDlg');
-  $('freeBtn').onclick = async () => {
-    const text = raw.value.trim();
-    if (!text) return toast('原文がありません');
-    try {
-      await navigator.clipboard.writeText(buildPrompt(text));
-    } catch (e) {
-      return toast('コピーできませんでした');
-    }
-    freeDlg.showModal();
-  };
-  $('freeClose').onclick = () => freeDlg.close();
-  $('openClaude').onclick = () => { freeDlg.close(); showTab('fixed'); };
-
-  $('pasteFixed').onclick = async () => {
-    let t = '';
-    try { t = await navigator.clipboard.readText(); }
-    catch (e) { return toast('読み取れませんでした。欄を長押しして貼り付けてください'); }
-    t = t.replace(/^\s*<原稿>\s*/, '').replace(/\s*<\/原稿>\s*$/, '').trim();
-    if (!t) return toast('コピーされた文章がありません');
-    fixed.value = t;
-    saveFixed();
-    toast('貼り付けました');
-  };
+  showCurrent();
+  render();
 })();
 </script>
 </body>
