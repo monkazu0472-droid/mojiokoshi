@@ -6,6 +6,17 @@
 <meta name="theme-color" content="#1f3a5f">
 <meta name="robots" content="noindex, nofollow">
 <title>文字おこし</title>
+<script>
+  // CPU を複数同時に使うための仕組み（coi-sw.js）を入れ、初回だけ読み込み直す
+  if (!window.crossOriginIsolated && 'serviceWorker' in navigator && location.protocol === 'https:') {
+    navigator.serviceWorker.register('coi-sw.js').then(() => {
+      if (!navigator.serviceWorker.controller && !sessionStorage.getItem('coiReloaded')) {
+        sessionStorage.setItem('coiReloaded', '1');
+        navigator.serviceWorker.ready.then(() => location.reload());
+      }
+    }).catch(() => {});
+  }
+</script>
 <style>
   :root {
     --main: #1f3a5f;
@@ -422,6 +433,9 @@
   const WORKER_CODE = `
     import { pipeline, env } from 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1';
     env.allowLocalModels = false;
+    // 使える場合は CPU を複数同時に使う
+    const threads = self.crossOriginIsolated ? Math.min(4, Math.max(1, (navigator.hardwareConcurrency || 4) - 1)) : 1;
+    env.backends.onnx.wasm.numThreads = threads;
     let asr = null, key = null, warmMs = 0;
     self.onmessage = async (e) => {
       const m = e.data;
@@ -440,7 +454,7 @@
             await asr(new Float32Array(16000), { language: 'japanese', task: 'transcribe' });
             warmMs = performance.now() - t0;
           }
-          self.postMessage({ type: 'ready', warmMs });
+          self.postMessage({ type: 'ready', warmMs, threads });
         } catch (err) {
           key = null;
           self.postMessage({ type: 'loaderror', message: String((err && err.message) || err) });
@@ -559,7 +573,7 @@
       else if (m.type === 'stage') {
         if (whisper.prog) { whisper.prog.stage = 'warmup'; whisper.prog.warmStart = Date.now(); updateLoadText(whisper.prog.cfg, whisper.prog); }
       }
-      else if (m.type === 'ready') { if (m.warmMs) whisper.avgMs = m.warmMs; whisper.onLoad && whisper.onLoad.resolve(); }
+      else if (m.type === 'ready') { if (m.warmMs) whisper.avgMs = m.warmMs; whisper.threads = m.threads || 1; whisper.onLoad && whisper.onLoad.resolve(); }
       else if (m.type === 'loaderror') whisper.onLoad && whisper.onLoad.reject(new Error(m.message));
       else if (m.type === 'result' || m.type === 'runerror') {
         const job = whisper.jobs.get(m.id);
@@ -754,7 +768,7 @@
 
   const renderMode = () => {
     $('mode').textContent = engine() === 'whisper'
-      ? `方式：高精度（Whisper ${whisper.cfg ? whisper.cfg.label + '・' + (whisper.cfg.device === 'webgpu' ? 'GPU' : 'CPU') : ''}）`
+      ? `方式：高精度（Whisper ${whisper.cfg ? whisper.cfg.label + '・' + (whisper.cfg.device === 'webgpu' ? 'GPU' : 'CPU×' + (whisper.threads || 1)) : ''}）`
       : '方式：標準';
   };
   const renderBusy = () => {
