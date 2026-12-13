@@ -177,6 +177,7 @@
     <div id="loadBox" class="hidden">
       <span id="loadText">モデルを読み込み中…</span>
       <div class="bar"><div id="loadBar"></div></div>
+      <div class="row"><button type="button" id="loadCancel">やめる</button></div>
     </div>
     <div id="interim"></div>
   </div>
@@ -218,12 +219,13 @@
     <button type="button" data-v="whisper">高精度</button>
   </div>
   <p class="note">標準：ブラウザの音声認識。すぐ文字になる。<br>
-    高精度：Whisper を端末の中で動かす。聞き間違い・離れた声・雑音に強いが、数秒遅れて文字になる。初回だけモデルを読み込む（PC 約600MB・スマホ 約400MB）。音声は外に送らない。</p>
+    高精度：Whisper を端末の中で動かす。聞き間違い・離れた声・雑音に強いが、数秒遅れて文字になる。初回だけモデルを読み込む（PC 約570MB・スマホ 約250MB）。音声は外に送らない。読み込みの途中で止まったときは、次から自動で軽い設定にする。</p>
   <label>高精度のモデル
     <select id="modelSel">
       <option value="auto">自動（PC は大、スマホは小）</option>
-      <option value="small">小（速い・軽い）</option>
-      <option value="large">大（いちばん正確・重い）</option>
+      <option value="large">大（いちばん正確・重い。PC 向け）</option>
+      <option value="small">小（約250MB）</option>
+      <option value="base">最小（約80MB・古いスマホ向け。精度は落ちる）</option>
     </select>
   </label>
 
@@ -450,12 +452,48 @@
     };`;
 
   const whisper = {
-    worker: null, ready: false, loading: null, cfg: null, seq: 0, jobs: new Map(), chain: Promise.resolve(), queued: 0,
+    worker: null, ready: false, loading: null, cfg: null, seq: 0, jobs: new Map(),
+    chain: Promise.resolve(), queued: 0, onLoad: null, prog: null,
   };
 
-  const pickConfig = async (forceWasm) => {
+  // 読み込みの途中でページが落ちたら（iPhone のメモリ不足など）、その設定は次から使わない
+  const K_LOADING = 'mojiokoshi.loadingModel', K_BAD = 'mojiokoshi.badModels';
+  const getBad = () => JSON.parse(localStorage.getItem(K_BAD) || '[]');
+  const addBad = (key) => { const b = getBad(); if (!b.includes(key)) b.push(key); localStorage.setItem(K_BAD, JSON.stringify(b)); };
+  let crashedLast = false;
+  if (localStorage.getItem(K_LOADING)) {
+    addBad(localStorage.getItem(K_LOADING));
+    localStorage.removeItem(K_LOADING);
+    crashedLast = true;
+  }
+  window.addEventListener('pagehide', () => localStorage.removeItem(K_LOADING));
+
+  const MODELS = {
+    large: { id: 'onnx-community/whisper-large-v3-turbo', name: '大' },
+    small: { id: 'onnx-community/whisper-small', name: '小' },
+    base: { id: 'onnx-community/whisper-base', name: '最小' },
+  };
+  const build = (size, device, f16) => {
+    let dtype, mb;
+    if (device === 'webgpu') {
+      if (size === 'large') {
+        dtype = f16 ? { encoder_model: 'q4f16', decoder_model_merged: 'q4f16' } : { encoder_model: 'q4', decoder_model_merged: 'q4' };
+        mb = f16 ? 566 : 760;
+      } else {
+        dtype = { encoder_model: f16 ? 'fp16' : 'fp32', decoder_model_merged: 'q4' };
+        mb = size === 'small' ? (f16 ? 410 : 586) : (f16 ? 165 : 206);
+      }
+    } else {
+      dtype = 'q8';
+      mb = size === 'small' ? 249 : 77;
+    }
+    return { model: MODELS[size].id, device, dtype, mb, label: MODELS[size].name, key: `${size}|${device}|${f16 ? 'f16' : ''}` };
+  };
+
+  // 使う順に候補を並べる（スマホは GPU を使わない）
+  const pickConfigs = async () => {
     let gpu = false, f16 = false;
-    if (!forceWasm) {
+    if (!IS_MOBILE) {
       try {
         if (navigator.gpu) {
           const a = await navigator.gpu.requestAdapter();
@@ -464,79 +502,140 @@
       } catch (e) {}
     }
     let size = settings.model;
-    if (size === 'auto') size = (!IS_MOBILE && gpu) ? 'large' : 'small';
-    if (size === 'large') {
-      return gpu
-        ? { model: 'onnx-community/whisper-large-v3-turbo', device: 'webgpu', label: '大',
-            dtype: f16 ? { encoder_model: 'q4f16', decoder_model_merged: 'q4f16' } : { encoder_model: 'q4', decoder_model_merged: 'q4' } }
-        : { model: 'onnx-community/whisper-large-v3-turbo', device: 'wasm', label: '大（遅い）', dtype: 'q8' };
-    }
-    return gpu
-      ? { model: 'onnx-community/whisper-small', device: 'webgpu', label: '小',
-          dtype: { encoder_model: f16 ? 'fp16' : 'fp32', decoder_model_merged: 'q4' } }
-      : { model: 'onnx-community/whisper-small', device: 'wasm', label: '小', dtype: 'q8' };
+    if (size === 'auto') size = gpu ? 'large' : 'small';
+    const order = { large: ['large', 'small', 'base'], small: ['small', 'base'], base: ['base'] }[size] || ['small', 'base'];
+    const cands = [];
+    order.forEach((s) => {
+      if (gpu) cands.push(build(s, 'webgpu', f16));
+      if (s !== 'large') cands.push(build(s, 'wasm'));
+    });
+    const bad = getBad();
+    const ok = cands.filter((c) => !bad.includes(c.key));
+    return ok.length ? ok : cands.slice(-1);
   };
 
   const loadBox = $('loadBox'), loadText = $('loadText'), loadBar = $('loadBar');
-  const files = {};
-  const onProgress = (p) => {
-    if (p.status === 'progress' && p.file) {
-      files[p.file] = { loaded: p.loaded || 0, total: p.total || 0 };
-      let l = 0, t = 0;
-      Object.values(files).forEach((f) => { l += f.loaded; t += f.total; });
-      const pct = t ? Math.floor(l / t * 100) : 0;
-      loadText.textContent = `モデルを読み込み中 ${pct}%（${Math.round(l / 1e6)} / ${Math.round(t / 1e6)} MB）`;
-      loadBar.style.width = pct + '%';
-    } else if (p.status === 'ready' || p.status === 'done') {
-      loadText.textContent = '準備中…（初回は1分ほどかかることがあります）';
+
+  const updateLoadText = (cfg, prog) => {
+    const now = Date.now();
+    const tag = `〔${cfg.label}・${cfg.device === 'webgpu' ? 'GPU' : 'CPU'}〕`;
+    if (prog.stage === 'prepare') {
+      loadText.textContent = `準備中…（${Math.floor((now - prog.prepStart) / 1000)}秒）初回は1〜2分かかることがあります ${tag}`;
+      loadBar.style.width = '100%';
+    } else {
+      let l = 0;
+      Object.values(prog.files).forEach((f) => { l += f.loaded; });
+      const mb = Math.round(l / 1e6);
+      loadText.textContent = `モデルを読み込み中 ${mb} / 約${cfg.mb} MB（${Math.floor((now - prog.t0) / 1000)}秒） ${tag}`;
+      loadBar.style.width = Math.min(100, mb / cfg.mb * 100) + '%';
     }
   };
 
-  const loadWith = (cfg) => new Promise((resolve, reject) => {
-    whisper.onLoad = { resolve, reject };
+  const onProgress = (p) => {
+    const prog = whisper.prog;
+    if (!prog || !p.file) return;
+    const f = prog.files[p.file] || (prog.files[p.file] = { loaded: 0, total: 0, done: false });
+    if (p.status === 'progress') { f.loaded = p.loaded || 0; f.total = p.total || 0; }
+    if (p.status === 'done') { f.done = true; if (f.total) f.loaded = f.total; }
+    const allDone = Object.values(prog.files).every((x) => x.done);
+    if (allDone && prog.stage !== 'prepare') { prog.stage = 'prepare'; prog.prepStart = Date.now(); }
+    if (!allDone) prog.stage = 'download';
+    updateLoadText(prog.cfg, prog);
+  };
+
+  const makeWorker = () => {
+    const url = URL.createObjectURL(new Blob([WORKER_CODE], { type: 'text/javascript' }));
+    whisper.worker = new Worker(url, { type: 'module' });
+    whisper.worker.onmessage = (e) => {
+      const m = e.data;
+      if (m.type === 'progress') onProgress(m.p);
+      else if (m.type === 'ready') whisper.onLoad && whisper.onLoad.resolve();
+      else if (m.type === 'loaderror') whisper.onLoad && whisper.onLoad.reject(new Error(m.message));
+      else if (m.type === 'result' || m.type === 'runerror') {
+        const job = whisper.jobs.get(m.id);
+        whisper.jobs.delete(m.id);
+        if (job) m.type === 'result' ? job.resolve(m.text) : job.reject(new Error(m.message));
+      }
+    };
+    whisper.worker.onerror = (e) => {
+      if (whisper.onLoad) whisper.onLoad.reject(new Error(e.message || '読み込みの仕組みが動きませんでした'));
+    };
+  };
+
+  const killWorker = () => {
+    if (whisper.worker) whisper.worker.terminate();
+    whisper.worker = null;
+    whisper.ready = false;
+    whisper.cfg = null;
+    whisper.jobs.forEach((j) => j.reject(new Error('cancel')));
+    whisper.jobs.clear();
+  };
+
+  const loadOne = (cfg) => new Promise((resolve, reject) => {
+    if (!whisper.worker) makeWorker();
+    const prog = { cfg, files: {}, stage: 'download', t0: Date.now(), prepStart: 0 };
+    whisper.prog = prog;
+    loadBox.classList.remove('hidden');
+    updateLoadText(cfg, prog);
+    localStorage.setItem(K_LOADING, cfg.key);
+    let timer = null;
+    const finish = (err) => {
+      clearInterval(timer);
+      localStorage.removeItem(K_LOADING);
+      whisper.onLoad = null;
+      whisper.prog = null;
+      err ? reject(err) : resolve();
+    };
+    timer = setInterval(() => {
+      updateLoadText(cfg, prog);
+      // GPU の準備が90秒たっても終わらなければ、固まったとみなす
+      if (prog.stage === 'prepare' && cfg.device === 'webgpu' && Date.now() - prog.prepStart > 90000) {
+        killWorker();
+        finish(new Error('timeout'));
+      }
+    }, 1000);
+    whisper.onLoad = { resolve: () => finish(), reject: (e) => finish(e) };
     whisper.worker.postMessage({ type: 'load', model: cfg.model, device: cfg.device, dtype: cfg.dtype });
   });
+
+  $('loadCancel').onclick = () => {
+    if (!whisper.onLoad) return;
+    const r = whisper.onLoad;
+    killWorker();
+    r.reject(new Error('cancel'));
+  };
 
   const ensureWhisper = async () => {
     if (whisper.ready) return;
     if (whisper.loading) return whisper.loading;
     whisper.loading = (async () => {
-      if (!whisper.worker) {
-        const url = URL.createObjectURL(new Blob([WORKER_CODE], { type: 'text/javascript' }));
-        whisper.worker = new Worker(url, { type: 'module' });
-        whisper.worker.onmessage = (e) => {
-          const m = e.data;
-          if (m.type === 'progress') onProgress(m.p);
-          else if (m.type === 'ready') whisper.onLoad && whisper.onLoad.resolve();
-          else if (m.type === 'loaderror') whisper.onLoad && whisper.onLoad.reject(new Error(m.message));
-          else if (m.type === 'result' || m.type === 'runerror') {
-            const job = whisper.jobs.get(m.id);
-            whisper.jobs.delete(m.id);
-            if (job) m.type === 'result' ? job.resolve(m.text) : job.reject(new Error(m.message));
-          }
-        };
+      const cands = await pickConfigs();
+      if (crashedLast) {
+        toast('前回は読み込みの途中で止まったので、軽い設定で読み込みます', 4000);
+        crashedLast = false;
       }
-      loadBox.classList.remove('hidden');
-      loadText.textContent = 'モデルを準備中…';
-      loadBar.style.width = '0%';
-      let cfg = await pickConfig(false);
-      try {
-        await loadWith(cfg);
-      } catch (e) {
-        if (cfg.device !== 'webgpu') throw e;
-        // GPU で動かなかったときは CPU で読み直す
-        cfg = await pickConfig(true);
-        loadText.textContent = 'GPU が使えないので、CPU 用を読み込み中…';
-        await loadWith(cfg);
+      let lastErr = null;
+      for (const cfg of cands) {
+        try {
+          await loadOne(cfg);
+          whisper.cfg = cfg;
+          whisper.ready = true;
+          renderMode();
+          return;
+        } catch (e) {
+          if (e.message === 'cancel') throw e;
+          lastErr = e;
+          addBad(cfg.key);
+          if (whisper.worker) killWorker();
+        }
       }
-      whisper.cfg = cfg;
-      whisper.ready = true;
-      renderMode();
+      throw lastErr || new Error('使えるモデルがありません');
     })();
     try {
       await whisper.loading;
     } catch (e) {
-      toast('モデルを読み込めませんでした：' + e.message, 5000);
+      if (e.message === 'cancel') toast('読み込みをやめました');
+      else toast('モデルを読み込めませんでした：' + e.message, 5000);
       throw e;
     } finally {
       whisper.loading = null;
@@ -842,7 +941,7 @@
       }
       toast('音声ファイルを文字にしました');
     } catch (err) {
-      toast('音声ファイルを文字にできませんでした：' + err.message, 5000);
+      if (err.message !== 'cancel') toast('音声ファイルを文字にできませんでした：' + err.message, 5000);
     } finally {
       fileBusy = false;
       $('fileBtn').disabled = false;
@@ -981,7 +1080,8 @@
       dict: $('dict').value.trim(),
     };
     if (next.engine !== settings.engine) stopIfActive();
-    if (next.model !== settings.model) { whisper.ready = false; whisper.cfg = null; }
+    // モデルを選び直したら、止まった記録を消してもう一度試せるようにする
+    if (next.model !== settings.model) { whisper.ready = false; whisper.cfg = null; localStorage.removeItem(K_BAD); }
     settings = next;
     localStorage.setItem(K.settings, JSON.stringify(settings));
     applyFont();
