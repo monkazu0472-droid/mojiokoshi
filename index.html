@@ -740,8 +740,10 @@
       live.len += pcm.length;
       if (isVoice) { live.voiceLen += pcm.length; live.silence = 0; } else live.silence += pcm.length;
       const sec = live.len / 16000, sil = live.silence / 16000;
-      // 処理の回数を減らすため、8秒以上たまってから話の切れ目（0.6秒の無音）で区切る。28秒で必ず区切る
-      if ((sec >= 8 && sil >= 0.6) || sec >= 28) flushChunk();
+      // 処理の回数を減らすため、ある程度たまってから話の切れ目（0.6秒の無音）で区切る。28秒で必ず区切る。
+      // 1回の処理が遅い（CPU で動かしている）ときは、長めにためて処理が話す速さに追いつくようにする
+      const minSec = whisper.avgMs > 6000 ? 20 : 8;
+      if ((sec >= minSec && sil >= 0.6) || sec >= 28) flushChunk();
       // 無音だけが長く続いたら捨てる
       else if (!live.voiceLen && sec >= 5) { live.chunks = []; live.len = 0; live.silence = 0; }
     };
