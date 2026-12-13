@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#1f3a5f">
 <meta name="robots" content="noindex, nofollow">
 <title>文字おこし</title>
@@ -58,7 +58,7 @@
     align-items: center;
     gap: 8px;
   }
-  .topbar { position: sticky; top: 0; z-index: 20; }
+  .topbar { position: sticky; top: 0; z-index: 20; background: var(--main); padding-top: env(safe-area-inset-top); }
   header h1 { font-size: 18px; margin: 0; font-weight: 600; flex: 1; }
   header button {
     background: transparent;
