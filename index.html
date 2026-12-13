@@ -144,8 +144,15 @@
   .count { font-size: 13px; color: var(--sub); text-align: right; margin-top: 4px; }
   .hidden { display: none !important; }
   dialog {
-    border: none; border-radius: 12px; padding: 16px; width: min(94vw, 560px); max-height: 90vh;
+    border: none; border-radius: 12px; padding: 16px; width: min(94vw, 560px);
+    max-height: 80vh; max-height: calc(100dvh - 32px); overflow-y: auto;
   }
+  .dlg-actions {
+    position: sticky; bottom: -16px; z-index: 1;
+    background: #fff; border-top: 1px solid var(--line);
+    margin: 12px -16px -16px; padding: 10px 16px 16px;
+  }
+  .dlg-actions button { min-height: 50px; font-size: 16px; }
   dialog::backdrop { background: rgba(0,0,0,.4); }
   dialog h2 { font-size: 17px; margin: 0 0 10px; }
   dialog h3 { font-size: 15px; margin: 16px 0 4px; color: var(--main); }
@@ -241,7 +248,7 @@
   <h2>記録一覧</h2>
   <input type="search" id="search" placeholder="言葉で探す">
   <ul id="list"></ul>
-  <div class="row">
+  <div class="row dlg-actions">
     <button type="button" id="listClose">閉じる</button>
   </div>
 </dialog>
@@ -283,7 +290,7 @@
     </div>
   </label>
 
-  <div class="row">
+  <div class="row dlg-actions">
     <button type="button" id="settingsCancel">閉じる</button>
     <button type="button" id="settingsSave" class="btn-primary">保存</button>
   </div>
