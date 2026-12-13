@@ -7,8 +7,20 @@
 <meta name="robots" content="noindex, nofollow">
 <title>文字おこし</title>
 <script>
-  // CPU を複数同時に使うための仕組み（coi-sw.js）を入れ、初回だけ読み込み直す
-  if (!window.crossOriginIsolated && 'serviceWorker' in navigator && location.protocol === 'https:') {
+  // CPU を複数同時に使うための仕組み（coi-sw.js）を入れ、初回だけ読み込み直す。
+  // この仕組みで読み込めなかった端末では、仕組みを外して使う
+  if (localStorage.getItem('mojiokoshi.noCoi')) {
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.getRegistrations().then((rs) => {
+        Promise.all(rs.map((r) => r.unregister())).then(() => {
+          if (window.crossOriginIsolated && !sessionStorage.getItem('coiOff')) {
+            sessionStorage.setItem('coiOff', '1');
+            location.reload();
+          }
+        });
+      });
+    }
+  } else if (!window.crossOriginIsolated && 'serviceWorker' in navigator && location.protocol === 'https:') {
     navigator.serviceWorker.register('coi-sw.js').then(() => {
       if (!navigator.serviceWorker.controller && !sessionStorage.getItem('coiReloaded')) {
         sessionStorage.setItem('coiReloaded', '1');
@@ -433,13 +445,13 @@
   const WORKER_CODE = `
     import { pipeline, env } from 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1';
     env.allowLocalModels = false;
-    // 使える場合は CPU を複数同時に使う
-    const threads = self.crossOriginIsolated ? Math.min(4, Math.max(1, (navigator.hardwareConcurrency || 4) - 1)) : 1;
-    env.backends.onnx.wasm.numThreads = threads;
     let asr = null, key = null, warmMs = 0;
     self.onmessage = async (e) => {
       const m = e.data;
       if (m.type === 'load') {
+        // 使う CPU の数（最初の読み込みのときだけ効く。切り替えるときは仕組みごと作り直す）
+        const threads = m.threads || 1;
+        env.backends.onnx.wasm.numThreads = threads;
         try {
           const k = m.model + '|' + m.device + '|' + JSON.stringify(m.dtype);
           if (k !== key) {
@@ -491,7 +503,8 @@
     small: { id: 'onnx-community/whisper-small', name: '小' },
     base: { id: 'onnx-community/whisper-base', name: '最小' },
   };
-  const build = (size, device, f16) => {
+  const MAX_THREADS = Math.min(4, Math.max(1, (navigator.hardwareConcurrency || 4) - 1));
+  const build = (size, device, f16, threads = 1) => {
     let dtype, mb;
     if (device === 'webgpu') {
       if (size === 'large') {
@@ -505,7 +518,7 @@
       dtype = 'q8';
       mb = size === 'small' ? 249 : 77;
     }
-    return { model: MODELS[size].id, device, dtype, mb, label: MODELS[size].name, key: `${size}|${device}|${f16 ? 'f16' : ''}` };
+    return { model: MODELS[size].id, device, dtype, mb, label: MODELS[size].name, threads, key: `${size}|${device}|${f16 ? 'f16' : ''}|t${threads}` };
   };
 
   // 使う順に候補を並べる（スマホは GPU を使わない）
@@ -525,7 +538,11 @@
     const cands = [];
     order.forEach((s) => {
       if (gpu) cands.push(build(s, 'webgpu', f16));
-      if (s !== 'large') cands.push(build(s, 'wasm'));
+      if (s !== 'large') {
+        // まず CPU を複数使う版、だめなら1つだけの版
+        if (window.crossOriginIsolated && MAX_THREADS > 1) cands.push(build(s, 'wasm', false, MAX_THREADS));
+        cands.push(build(s, 'wasm', false, 1));
+      }
     });
     const bad = getBad();
     const ok = cands.filter((c) => !bad.includes(c.key));
@@ -619,7 +636,7 @@
       }
     }, 1000);
     whisper.onLoad = { resolve: () => finish(), reject: (e) => finish(e) };
-    whisper.worker.postMessage({ type: 'load', model: cfg.model, device: cfg.device, dtype: cfg.dtype });
+    whisper.worker.postMessage({ type: 'load', model: cfg.model, device: cfg.device, dtype: cfg.dtype, threads: cfg.threads });
   });
 
   $('loadCancel').onclick = () => {
@@ -653,13 +670,23 @@
           if (whisper.worker) killWorker();
         }
       }
+      if (window.crossOriginIsolated) {
+        localStorage.setItem('mojiokoshi.noCoi', '1');
+        localStorage.removeItem(K_BAD);
+        toast('この端末に合わせて設定を変え、ページを読み込み直します', 4000);
+        setTimeout(() => location.reload(), 2500);
+        throw new Error('reload');
+      }
       throw lastErr || new Error('使えるモデルがありません');
     })();
     try {
       await whisper.loading;
     } catch (e) {
       if (e.message === 'cancel') toast('読み込みをやめました');
-      else toast('モデルを読み込めませんでした：' + e.message, 5000);
+      else if (e.message !== 'reload') {
+        toast('モデルを読み込めませんでした：' + e.message, 6000);
+        statusEl.textContent = '読み込めませんでした：' + e.message;
+      }
       throw e;
     } finally {
       whisper.loading = null;
@@ -988,7 +1015,7 @@
       }
       toast('音声ファイルを文字にしました');
     } catch (err) {
-      if (err.message !== 'cancel') toast('音声ファイルを文字にできませんでした：' + err.message, 5000);
+      if (err.message !== 'cancel' && err.message !== 'reload') toast('音声ファイルを文字にできませんでした：' + err.message, 5000);
     } finally {
       fileBusy = false;
       $('fileBtn').disabled = false;
