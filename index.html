@@ -262,13 +262,14 @@
     <button type="button" data-v="whisper">高精度</button>
   </div>
   <p class="note">標準：ブラウザの音声認識。すぐ文字になる。<br>
-    高精度：Whisper を端末の中で動かす。聞き間違い・離れた声・雑音に強いが、数秒遅れて文字になる。初回だけモデルを読み込む（PC 約570MB・スマホ 約250MB）。音声は外に送らない。読み込みの途中で止まったときは、次から自動で軽い設定にする。</p>
+    高精度：音声認識のモデルを端末の中で動かす。聞き間違い・離れた声・雑音に強いが、数秒遅れて文字になる。初回だけモデルを読み込む。音声は外に送らない。読み込みの途中で止まったときは、次から自動で軽い設定にする。</p>
   <label>高精度のモデル
     <select id="modelSel">
-      <option value="auto">自動（PC は大、スマホは小）</option>
-      <option value="large">大（いちばん正確・重い。PC 向け）</option>
-      <option value="small">小（約250MB）</option>
-      <option value="base">最小（約80MB・古いスマホ向け。精度は落ちる）</option>
+      <option value="auto">自動（GPU のある PC は Whisper 大、それ以外は日本語専用）</option>
+      <option value="reazon">日本語専用 ReazonSpeech（約160MB・速い。スマホ向け）</option>
+      <option value="large">Whisper 大（約570MB・GPU のある PC 向け）</option>
+      <option value="small">Whisper 小（約250MB）</option>
+      <option value="base">Whisper 最小（約80MB・精度は落ちる）</option>
     </select>
   </label>
 
@@ -501,6 +502,43 @@
       }
     };`;
 
+  // ReazonSpeech を動かす作業場。中身は reazon-engine.js
+  const REAZON_WORKER_CODE = () => `
+    import { ReazonASR } from '${new URL('reazon-engine.js', location.href).href}';
+    let asr = null;
+    self.onmessage = async (e) => {
+      const m = e.data;
+      if (m.type === 'load') {
+        try {
+          if (!asr) {
+            const a = new ReazonASR();
+            await a.load({
+              threads: m.threads || 1,
+              onProgress: (file, loaded, total) => {
+                self.postMessage({ type: 'progress', p: { status: 'progress', file, loaded, total } });
+                if (total && loaded >= total) self.postMessage({ type: 'progress', p: { status: 'done', file } });
+              },
+            });
+            self.postMessage({ type: 'stage', stage: 'warmup' });
+            const t0 = performance.now();
+            await a.transcribe(new Float32Array(16000));
+            asr = a;
+            self.warmMs = performance.now() - t0;
+          }
+          self.postMessage({ type: 'ready', warmMs: self.warmMs, threads: m.threads || 1 });
+        } catch (err) {
+          self.postMessage({ type: 'loaderror', message: String((err && err.message) || err) });
+        }
+      } else if (m.type === 'run') {
+        try {
+          const text = await asr.transcribe(m.audio);
+          self.postMessage({ type: 'result', id: m.id, text });
+        } catch (err) {
+          self.postMessage({ type: 'runerror', id: m.id, message: String((err && err.message) || err) });
+        }
+      }
+    };`;
+
   const whisper = {
     worker: null, ready: false, loading: null, cfg: null, seq: 0, jobs: new Map(),
     chain: Promise.resolve(), queued: 0, onLoad: null, prog: null, avgMs: 0, jobStart: 0, busyTimer: null,
@@ -538,7 +576,7 @@
       dtype = 'q8';
       mb = size === 'small' ? 249 : 77;
     }
-    return { model: MODELS[size].id, device, dtype, mb, label: MODELS[size].name, threads, key: `${size}|${device}|${f16 ? 'f16' : ''}|t${threads}` };
+    return { kind: 'whisper', model: MODELS[size].id, device, dtype, mb, label: 'Whisper ' + MODELS[size].name, threads, key: `${size}|${device}|${f16 ? 'f16' : ''}|t${threads}` };
   };
 
   // 使う順に候補を並べる（スマホは GPU を使わない）
@@ -553,10 +591,18 @@
       } catch (e) {}
     }
     let size = settings.model;
-    if (size === 'auto') size = gpu ? 'large' : 'small';
-    const order = { large: ['large', 'small', 'base'], small: ['small', 'base'], base: ['base'] }[size] || ['small', 'base'];
+    if (size === 'auto') size = gpu ? 'large' : 'reazon';
+    const order = {
+      large: ['large', 'reazon', 'small', 'base'], reazon: ['reazon', 'small', 'base'], small: ['small', 'base'], base: ['base'],
+    }[size] || ['reazon', 'small', 'base'];
     const cands = [];
     order.forEach((s) => {
+      if (s === 'reazon') {
+        const r = (t) => ({ kind: 'reazon', model: 'reazon', device: 'wasm', dtype: null, mb: 161, label: '日本語専用', threads: t, key: `reazon|wasm||t${t}` });
+        if (window.crossOriginIsolated && MAX_THREADS > 1) cands.push(r(MAX_THREADS));
+        cands.push(r(1));
+        return;
+      }
       if (gpu) cands.push(build(s, 'webgpu', f16));
       if (s !== 'large') {
         // まず CPU を複数使う版、だめなら1つだけの版
@@ -601,8 +647,10 @@
     updateLoadText(prog.cfg, prog);
   };
 
-  const makeWorker = () => {
-    const url = URL.createObjectURL(new Blob([WORKER_CODE], { type: 'text/javascript' }));
+  const makeWorker = (kind) => {
+    const code = kind === 'reazon' ? REAZON_WORKER_CODE() : WORKER_CODE;
+    const url = URL.createObjectURL(new Blob([code], { type: 'text/javascript' }));
+    whisper.workerKind = kind;
     whisper.worker = new Worker(url, { type: 'module' });
     whisper.worker.onmessage = (e) => {
       const m = e.data;
@@ -633,7 +681,8 @@
   };
 
   const loadOne = (cfg) => new Promise((resolve, reject) => {
-    if (!whisper.worker) makeWorker();
+    if (whisper.worker && whisper.workerKind !== cfg.kind) killWorker();
+    if (!whisper.worker) makeWorker(cfg.kind);
     const prog = { cfg, files: {}, stage: 'download', t0: Date.now(), prepStart: 0 };
     whisper.prog = prog;
     loadBox.classList.remove('hidden');
@@ -789,8 +838,9 @@
       const sec = live.len / 16000, sil = live.silence / 16000;
       // 処理の回数を減らすため、ある程度たまってから話の切れ目（0.6秒の無音）で区切る。28秒で必ず区切る。
       // 1回の処理が遅い（CPU で動かしている）ときは、長めにためて処理が話す速さに追いつくようにする
-      const minSec = whisper.avgMs > 6000 ? 20 : 8;
-      if ((sec >= minSec && sil >= 0.6) || sec >= 28) flushChunk();
+      const minSec = whisper.cfg && whisper.cfg.kind === 'reazon' ? 4 : whisper.avgMs > 6000 ? 20 : 8;
+      const maxSec = whisper.cfg && whisper.cfg.kind === 'reazon' ? 25 : 28;
+      if ((sec >= minSec && sil >= 0.6) || sec >= maxSec) flushChunk();
       // 無音だけが長く続いたら捨てる
       else if (!live.voiceLen && sec >= 5) { live.chunks = []; live.len = 0; live.silence = 0; }
     };
@@ -817,7 +867,7 @@
 
   const renderMode = () => {
     $('mode').textContent = engine() === 'whisper'
-      ? `方式：高精度（Whisper ${whisper.cfg ? whisper.cfg.label + '・' + (whisper.cfg.device === 'webgpu' ? 'GPU' : 'CPU×' + (whisper.threads || 1)) : ''}）`
+      ? `方式：高精度（${whisper.cfg ? whisper.cfg.label + '・' + (whisper.cfg.device === 'webgpu' ? 'GPU' : 'CPU×' + (whisper.threads || 1)) : ''}）`
       : '方式：標準';
   };
   const renderBusy = () => {
@@ -1002,10 +1052,11 @@
       const F = 1600; // 0.1秒
       let pos = 0;
       while (pos < data.length) {
-        let end = Math.min(data.length, pos + 28 * 16000);
+        const isReazon = whisper.cfg && whisper.cfg.kind === 'reazon';
+        let end = Math.min(data.length, pos + (isReazon ? 25 : 28) * 16000);
         if (end < data.length) {
           let best = end, bestR = Infinity;
-          for (let s = pos + 20 * 16000; s + F <= end; s += F) {
+          for (let s = pos + (isReazon ? 15 : 20) * 16000; s + F <= end; s += F) {
             const r = rmsOf(data, s, s + F);
             if (r < bestR) { bestR = r; best = s + F / 2; }
           }

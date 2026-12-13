@@ -1,0 +1,218 @@
+// ReazonSpeech（日本語専用の音声認識・reazonspeech-k2-v2）を、ブラウザの中だけで動かす。
+// 音声の特徴（Kaldi 方式の fbank）を取り出し、Zipformer の RNN-T を貪欲法で文字に直す。
+import * as ort from 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.22.0/dist/ort.wasm.min.mjs';
+
+const REPO = 'https://huggingface.co/reazon-research/reazonspeech-k2-v2/resolve/main/';
+const FILES = {
+  encoder: 'encoder-epoch-99-avg-1.int8.onnx',
+  decoder: 'decoder-epoch-99-avg-1.int8.onnx',
+  joiner: 'joiner-epoch-99-avg-1.int8.onnx',
+  tokens: 'tokens.txt',
+};
+const CACHE_NAME = 'reazonspeech-k2-v2';
+const SR = 16000;
+const PAD = Math.round(0.9 * SR); // 公式ライブラリと同じく、前後に 0.9 秒の無音を足す
+
+// ---------- ファイルの読み込み（2回目からは端末に保存したものを使う） ----------
+async function fetchCached(name, onProgress) {
+  const url = REPO + name;
+  let cache = null;
+  try { cache = await caches.open(CACHE_NAME); } catch (e) {}
+  if (cache) {
+    const hit = await cache.match(url);
+    if (hit) {
+      const buf = await hit.arrayBuffer();
+      onProgress && onProgress(name, buf.byteLength, buf.byteLength);
+      return buf;
+    }
+  }
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`${name} を読み込めませんでした（${res.status}）`);
+  const total = Number(res.headers.get('content-length')) || 0;
+  const reader = res.body.getReader();
+  const parts = [];
+  let loaded = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    parts.push(value);
+    loaded += value.length;
+    onProgress && onProgress(name, loaded, total);
+  }
+  const buf = new Uint8Array(loaded);
+  let o = 0;
+  for (const p of parts) { buf.set(p, o); o += p.length; }
+  if (cache) {
+    try { await cache.put(url, new Response(buf, { headers: { 'content-type': 'application/octet-stream' } })); } catch (e) {}
+  }
+  return buf.buffer;
+}
+
+// ---------- Kaldi 方式の fbank（80次元） ----------
+const FRAME_LEN = 400, FRAME_SHIFT = 160, NFFT = 512, NBINS = 80;
+const melScale = (f) => 1127 * Math.log(1 + f / 700);
+
+const WINDOW = (() => {
+  const w = new Float32Array(FRAME_LEN);
+  for (let i = 0; i < FRAME_LEN; i++) w[i] = Math.pow(0.5 - 0.5 * Math.cos(2 * Math.PI * i / (FRAME_LEN - 1)), 0.85);
+  return w;
+})();
+
+// 三角形のメルフィルタ（低い方 20Hz、高い方 8000-400=7600Hz）
+const MEL = (() => {
+  const nFft = NFFT / 2, binW = SR / NFFT;
+  const lo = melScale(20), hi = melScale(SR / 2 - 400), d = (hi - lo) / (NBINS + 1);
+  const banks = [];
+  for (let b = 0; b < NBINS; b++) {
+    const l = lo + b * d, c = l + d, r = c + d;
+    const w = new Float32Array(nFft);
+    let first = -1, last = -1;
+    for (let i = 0; i < nFft; i++) {
+      const m = melScale(i * binW);
+      if (m > l && m < r) {
+        w[i] = m <= c ? (m - l) / (c - l) : (r - m) / (r - c);
+        if (first < 0) first = i;
+        last = i;
+      }
+    }
+    banks.push({ w, first, last });
+  }
+  return banks;
+})();
+
+// 512点の高速フーリエ変換（実部・虚部を直接書き換える）
+const fft = (() => {
+  const n = NFFT, levels = Math.log2(n);
+  const rev = new Uint32Array(n);
+  for (let i = 0; i < n; i++) {
+    let x = i, y = 0;
+    for (let j = 0; j < levels; j++) { y = (y << 1) | (x & 1); x >>= 1; }
+    rev[i] = y;
+  }
+  const cos = new Float64Array(n / 2), sin = new Float64Array(n / 2);
+  for (let i = 0; i < n / 2; i++) { cos[i] = Math.cos(2 * Math.PI * i / n); sin[i] = Math.sin(2 * Math.PI * i / n); }
+  return (re, im) => {
+    for (let i = 0; i < n; i++) {
+      const j = rev[i];
+      if (j > i) { let t = re[i]; re[i] = re[j]; re[j] = t; t = im[i]; im[i] = im[j]; im[j] = t; }
+    }
+    for (let size = 2; size <= n; size <<= 1) {
+      const half = size >> 1, step = n / size;
+      for (let i = 0; i < n; i += size) {
+        for (let j = i, k = 0; j < i + half; j++, k += step) {
+          const tre = re[j + half] * cos[k] + im[j + half] * sin[k];
+          const tim = -re[j + half] * sin[k] + im[j + half] * cos[k];
+          re[j + half] = re[j] - tre; im[j + half] = im[j] - tim;
+          re[j] += tre; im[j] += tim;
+        }
+      }
+    }
+  };
+})();
+
+export function fbank(samples) {
+  const n = samples.length;
+  const numFrames = Math.floor((n + FRAME_SHIFT / 2) / FRAME_SHIFT);
+  const out = new Float32Array(numFrames * NBINS);
+  const frame = new Float64Array(FRAME_LEN);
+  const re = new Float64Array(NFFT), im = new Float64Array(NFFT);
+  const power = new Float64Array(NFFT / 2);
+  const EPS = 1.1920928955078125e-7;
+  for (let f = 0; f < numFrames; f++) {
+    // 端は折り返して取る（snip_edges = false）
+    const start = f * FRAME_SHIFT + FRAME_SHIFT / 2 - FRAME_LEN / 2;
+    let mean = 0;
+    for (let i = 0; i < FRAME_LEN; i++) {
+      let s = start + i;
+      while (s < 0 || s >= n) s = s < 0 ? -s - 1 : 2 * n - 1 - s;
+      frame[i] = samples[s];
+      mean += frame[i];
+    }
+    mean /= FRAME_LEN;
+    for (let i = 0; i < FRAME_LEN; i++) frame[i] -= mean;
+    for (let i = FRAME_LEN - 1; i > 0; i--) frame[i] -= 0.97 * frame[i - 1];
+    frame[0] -= 0.97 * frame[0];
+    re.fill(0); im.fill(0);
+    for (let i = 0; i < FRAME_LEN; i++) re[i] = frame[i] * WINDOW[i];
+    fft(re, im);
+    for (let i = 0; i < NFFT / 2; i++) power[i] = re[i] * re[i] + im[i] * im[i];
+    for (let b = 0; b < NBINS; b++) {
+      const { w, first, last } = MEL[b];
+      let e = 0;
+      for (let i = first; i <= last; i++) e += w[i] * power[i];
+      out[f * NBINS + b] = Math.log(Math.max(e, EPS));
+    }
+  }
+  return { data: out, frames: numFrames };
+}
+
+// ---------- 認識の本体 ----------
+export class ReazonASR {
+  constructor() { this.ready = false; }
+
+  // threads：CPU を何個使うか（使えないときは 1）
+  async load({ threads = 1, onProgress } = {}) {
+    ort.env.wasm.numThreads = threads;
+    const [enc, dec, joi, tok] = await Promise.all([
+      fetchCached(FILES.encoder, onProgress),
+      fetchCached(FILES.decoder, onProgress),
+      fetchCached(FILES.joiner, onProgress),
+      fetchCached(FILES.tokens, onProgress),
+    ]);
+    const opt = { executionProviders: ['wasm'], graphOptimizationLevel: 'all' };
+    this.encoder = await ort.InferenceSession.create(new Uint8Array(enc), opt);
+    this.decoder = await ort.InferenceSession.create(new Uint8Array(dec), opt);
+    this.joiner = await ort.InferenceSession.create(new Uint8Array(joi), opt);
+    this.tokens = [];
+    new TextDecoder().decode(tok).split('\n').forEach((line) => {
+      const m = line.match(/^(.*)\s(\d+)$/);
+      if (m) this.tokens[Number(m[2])] = m[1];
+    });
+    this.contextSize = 2;
+    this.ready = true;
+    return {
+      encoder: [this.encoder.inputNames, this.encoder.outputNames],
+      decoder: [this.decoder.inputNames, this.decoder.outputNames],
+      joiner: [this.joiner.inputNames, this.joiner.outputNames],
+    };
+  }
+
+  async runDecoder(ctx) {
+    const y = new ort.Tensor('int64', BigInt64Array.from(ctx.map(BigInt)), [1, this.contextSize]);
+    const out = await this.decoder.run({ [this.decoder.inputNames[0]]: y });
+    return out[this.decoder.outputNames[0]];
+  }
+
+  // 16kHz・モノラルの音声（-1〜1）を文字にする。30秒までが目安
+  async transcribe(audio) {
+    const padded = new Float32Array(audio.length + PAD * 2);
+    padded.set(audio, PAD);
+    const feat = fbank(padded);
+    const x = new ort.Tensor('float32', feat.data, [1, feat.frames, NBINS]);
+    const xLens = new ort.Tensor('int64', BigInt64Array.from([BigInt(feat.frames)]), [1]);
+    const encOut = await this.encoder.run({ [this.encoder.inputNames[0]]: x, [this.encoder.inputNames[1]]: xLens });
+    const enc = encOut[this.encoder.outputNames[0]];
+    const [, T, C] = enc.dims;
+    const lens = encOut[this.encoder.outputNames[1]];
+    const validT = lens ? Number(lens.data[0]) : T;
+
+    // 貪欲法：フレームごとに、いちばん確からしい文字を選ぶ（0 は「文字なし」）
+    const hyp = new Array(this.contextSize).fill(0);
+    let decOut = await this.runDecoder(hyp.slice(-this.contextSize));
+    const out = [];
+    for (let t = 0; t < validT; t++) {
+      const frame = new ort.Tensor('float32', enc.data.subarray(t * C, (t + 1) * C), [1, C]);
+      const d = new ort.Tensor('float32', decOut.data, [1, decOut.data.length]);
+      const r = await this.joiner.run({ [this.joiner.inputNames[0]]: frame, [this.joiner.inputNames[1]]: d });
+      const logit = r[this.joiner.outputNames[0]].data;
+      let best = 0, bv = -Infinity;
+      for (let k = 0; k < logit.length; k++) if (logit[k] > bv) { bv = logit[k]; best = k; }
+      if (best !== 0) {
+        hyp.push(best);
+        out.push(best);
+        decOut = await this.runDecoder(hyp.slice(-this.contextSize));
+      }
+    }
+    return out.map((id) => this.tokens[id] || '').join('').replace(/▁/g, ' ').trim();
+  }
+}
