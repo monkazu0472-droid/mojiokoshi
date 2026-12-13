@@ -422,7 +422,7 @@
   const WORKER_CODE = `
     import { pipeline, env } from 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1';
     env.allowLocalModels = false;
-    let asr = null, key = null;
+    let asr = null, key = null, warmMs = 0;
     self.onmessage = async (e) => {
       const m = e.data;
       if (m.type === 'load') {
@@ -435,8 +435,12 @@
               progress_callback: (p) => self.postMessage({ type: 'progress', p }),
             });
             key = k;
+            self.postMessage({ type: 'stage', stage: 'warmup' });
+            const t0 = performance.now();
+            await asr(new Float32Array(16000), { language: 'japanese', task: 'transcribe' });
+            warmMs = performance.now() - t0;
           }
-          self.postMessage({ type: 'ready' });
+          self.postMessage({ type: 'ready', warmMs });
         } catch (err) {
           key = null;
           self.postMessage({ type: 'loaderror', message: String((err && err.message) || err) });
@@ -453,7 +457,7 @@
 
   const whisper = {
     worker: null, ready: false, loading: null, cfg: null, seq: 0, jobs: new Map(),
-    chain: Promise.resolve(), queued: 0, onLoad: null, prog: null,
+    chain: Promise.resolve(), queued: 0, onLoad: null, prog: null, avgMs: 0, jobStart: 0, busyTimer: null,
   };
 
   // 読み込みの途中でページが落ちたら（iPhone のメモリ不足など）、その設定は次から使わない
@@ -519,7 +523,10 @@
   const updateLoadText = (cfg, prog) => {
     const now = Date.now();
     const tag = `〔${cfg.label}・${cfg.device === 'webgpu' ? 'GPU' : 'CPU'}〕`;
-    if (prog.stage === 'prepare') {
+    if (prog.stage === 'warmup') {
+      loadText.textContent = `試しに1回動かしています…（${Math.floor((now - prog.warmStart) / 1000)}秒） ${tag}`;
+      loadBar.style.width = '100%';
+    } else if (prog.stage === 'prepare') {
       loadText.textContent = `準備中…（${Math.floor((now - prog.prepStart) / 1000)}秒）初回は1〜2分かかることがあります ${tag}`;
       loadBar.style.width = '100%';
     } else {
@@ -549,7 +556,10 @@
     whisper.worker.onmessage = (e) => {
       const m = e.data;
       if (m.type === 'progress') onProgress(m.p);
-      else if (m.type === 'ready') whisper.onLoad && whisper.onLoad.resolve();
+      else if (m.type === 'stage') {
+        if (whisper.prog) { whisper.prog.stage = 'warmup'; whisper.prog.warmStart = Date.now(); updateLoadText(whisper.prog.cfg, whisper.prog); }
+      }
+      else if (m.type === 'ready') { if (m.warmMs) whisper.avgMs = m.warmMs; whisper.onLoad && whisper.onLoad.resolve(); }
       else if (m.type === 'loaderror') whisper.onLoad && whisper.onLoad.reject(new Error(m.message));
       else if (m.type === 'result' || m.type === 'runerror') {
         const job = whisper.jobs.get(m.id);
@@ -649,10 +659,17 @@
     renderBusy();
     const p = whisper.chain.then(() => new Promise((resolve, reject) => {
       const id = ++whisper.seq;
+      whisper.jobStart = Date.now();
       whisper.jobs.set(id, { resolve, reject });
       whisper.worker.postMessage({ type: 'run', id, audio }, [audio.buffer]);
     }));
-    whisper.chain = p.catch(() => {}).then(() => { whisper.queued--; renderBusy(); });
+    whisper.chain = p.catch(() => {}).then(() => {
+      const ms = Date.now() - whisper.jobStart;
+      whisper.avgMs = whisper.avgMs ? whisper.avgMs * 0.6 + ms * 0.4 : ms;
+      whisper.jobStart = 0;
+      whisper.queued--;
+      renderBusy();
+    });
     return p;
   };
 
@@ -709,8 +726,8 @@
       live.len += pcm.length;
       if (isVoice) { live.voiceLen += pcm.length; live.silence = 0; } else live.silence += pcm.length;
       const sec = live.len / 16000, sil = live.silence / 16000;
-      // 話の切れ目（0.7秒の無音）か、25秒たまったら区切って文字にする
-      if ((sec >= 3 && sil >= 0.7) || sec >= 25) flushChunk();
+      // 処理の回数を減らすため、8秒以上たまってから話の切れ目（0.6秒の無音）で区切る。28秒で必ず区切る
+      if ((sec >= 8 && sil >= 0.6) || sec >= 28) flushChunk();
       // 無音だけが長く続いたら捨てる
       else if (!live.voiceLen && sec >= 5) { live.chunks = []; live.len = 0; live.silence = 0; }
     };
@@ -741,8 +758,22 @@
       : '方式：標準';
   };
   const renderBusy = () => {
-    if (engine() !== 'whisper') return;
-    interimEl.textContent = whisper.queued > 0 ? `文字にしています…（残り ${whisper.queued}）` : '';
+    // 音声ファイルのときは、そちらの進み具合を出す
+    if (engine() !== 'whisper' || fileBusy) {
+      clearInterval(whisper.busyTimer);
+      whisper.busyTimer = null;
+      return;
+    }
+    if (whisper.queued > 0) {
+      const now = whisper.jobStart ? Math.floor((Date.now() - whisper.jobStart) / 1000) : 0;
+      const avg = whisper.avgMs ? `・1件あたり約${Math.round(whisper.avgMs / 1000)}秒` : '';
+      interimEl.textContent = `文字にしています…（残り ${whisper.queued}件${avg}・いま${now}秒）`;
+      if (!whisper.busyTimer) whisper.busyTimer = setInterval(renderBusy, 1000);
+    } else {
+      interimEl.textContent = '';
+      clearInterval(whisper.busyTimer);
+      whisper.busyTimer = null;
+    }
   };
 
   const requestWakeLock = async () => {
