@@ -818,11 +818,21 @@
 
   const startLive = async () => {
     live.stream = await navigator.mediaDevices.getUserMedia({
-      audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 },
+      // 端末の声の加工（雑音消し・音量合わせ・こだま消し）は声をゆがめることがあるので切る
+      audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 1 },
     });
     if (live.ctx.state === 'suspended') await live.ctx.resume();
-    const src = live.ctx.createMediaStreamSource(live.stream);
-    const proc = live.ctx.createScriptProcessor(4096, 1, 1);
+    let src;
+    try {
+      src = live.ctx.createMediaStreamSource(live.stream);
+    } catch (e) {
+      // 16kHz の音声処理に対応していないブラウザでは、標準の設定で作り直す
+      try { live.ctx.close(); } catch (_) {}
+      live.ctx = new (window.AudioContext || window.webkitAudioContext)();
+      await live.ctx.resume();
+      src = live.ctx.createMediaStreamSource(live.stream);
+    }
+    const proc = live.ctx.createScriptProcessor(live.ctx.sampleRate <= 16000 ? 2048 : 4096, 1, 1);
     const rate = live.ctx.sampleRate;
     proc.onaudioprocess = (e) => {
       const input = e.inputBuffer.getChannelData(0);
@@ -838,7 +848,7 @@
       const sec = live.len / 16000, sil = live.silence / 16000;
       // 処理の回数を減らすため、ある程度たまってから話の切れ目（0.6秒の無音）で区切る。28秒で必ず区切る。
       // 1回の処理が遅い（CPU で動かしている）ときは、長めにためて処理が話す速さに追いつくようにする
-      const minSec = whisper.cfg && whisper.cfg.kind === 'reazon' ? 4 : whisper.avgMs > 6000 ? 20 : 8;
+      const minSec = whisper.cfg && whisper.cfg.kind === 'reazon' ? 8 : whisper.avgMs > 6000 ? 20 : 8;
       const maxSec = whisper.cfg && whisper.cfg.kind === 'reazon' ? 25 : 28;
       if ((sec >= minSec && sil >= 0.6) || sec >= maxSec) flushChunk();
       // 無音だけが長く続いたら捨てる
@@ -933,7 +943,10 @@
       starting = true;
       render();
       // iPhone では押した直後に音声の準備をしないと音が取れない
-      if (!live.ctx) live.ctx = new (window.AudioContext || window.webkitAudioContext)();
+      if (!live.ctx) {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        try { live.ctx = new AC({ sampleRate: 16000 }); } catch (e) { live.ctx = new AC(); }
+      }
       live.ctx.resume();
       try {
         await ensureWhisper();
