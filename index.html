@@ -70,7 +70,18 @@
     padding: 4px 10px;
     font-size: 14px;
   }
-  main { max-width: 760px; margin: 0 auto; padding: 12px; }
+  main { max-width: 760px; margin: 0 auto; padding: 12px 12px calc(88px + env(safe-area-inset-bottom)); }
+  .actionbar {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 20;
+    background: rgba(255,255,255,.97); border-top: 1px solid var(--line);
+    box-shadow: 0 -2px 8px rgba(0,0,0,.06);
+    padding: 8px 12px calc(8px + env(safe-area-inset-bottom));
+  }
+  .actionbar .inner { max-width: 760px; margin: 0 auto; display: flex; gap: 8px; }
+  .actionbar button {
+    flex: 1; min-height: 52px; font-size: 17px; font-weight: 600;
+    border: 1px solid var(--line); background: #fff; border-radius: 10px; color: var(--text);
+  }
   .card {
     background: var(--card);
     border: 1px solid var(--line);
@@ -163,7 +174,7 @@
   mark { background: #ffe58a; }
   .empty { color: var(--sub); text-align: center; padding: 20px 0; }
   #toast {
-    position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%);
+    position: fixed; left: 50%; bottom: calc(92px + env(safe-area-inset-bottom)); transform: translateX(-50%);
     background: rgba(0,0,0,.8); color: #fff; padding: 8px 16px; border-radius: 20px;
     font-size: 14px; opacity: 0; transition: opacity .3s; pointer-events: none; z-index: 100;
     max-width: 90vw; text-align: center;
@@ -209,11 +220,6 @@
     <textarea id="text" placeholder="ここに認識した文字が入ります。手で直すこともできます。"></textarea>
     <div class="count" id="count">0 文字</div>
     <div class="row">
-      <button type="button" id="copyBtn">コピー</button>
-      <button type="button" id="shareBtn" class="btn-primary">共有</button>
-      <button type="button" id="saveBtn">保存</button>
-    </div>
-    <div class="row">
       <button type="button" id="fileBtn">音声ファイルを文字にする</button>
     </div>
     <div class="row">
@@ -223,6 +229,14 @@
     <input type="file" id="fileInput" accept="audio/*,video/*,.m4a,.mp3,.wav,.aac,.mp4" class="hidden">
   </div>
 </main>
+
+<nav class="actionbar">
+  <div class="inner">
+    <button type="button" id="copyBtn">コピー</button>
+    <button type="button" id="shareBtn" class="btn-primary">共有</button>
+    <button type="button" id="saveBtn">保存</button>
+  </div>
+</nav>
 
 <dialog id="listDlg">
   <h2>記録一覧</h2>
@@ -1040,9 +1054,18 @@
       catch (e) { toast('共有できませんでした'); }
     }
   };
-  $('saveBtn').onclick = () => {
+  $('saveBtn').onclick = async () => {
     if (!fullText()) return toast('文字がありません');
     const safe = (current.title || '文字おこし').replace(/[\\/:*?"<>|]/g, '_');
+    // スマホでは共有の画面を開き、「"ファイル"に保存」などを選べるようにする
+    if (IS_MOBILE && navigator.canShare) {
+      const file = new File([fullText()], safe + '.txt', { type: 'text/plain' });
+      if (navigator.canShare({ files: [file] })) {
+        try { await navigator.share({ files: [file] }); }
+        catch (e) { if (e.name !== 'AbortError') toast('保存できませんでした'); }
+        return;
+      }
+    }
     const blob = new Blob([fullText()], { type: 'text/plain;charset=utf-8' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
