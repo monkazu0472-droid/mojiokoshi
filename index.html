@@ -57,10 +57,8 @@
     display: flex;
     align-items: center;
     gap: 8px;
-    position: sticky;
-    top: 0;
-    z-index: 10;
   }
+  .topbar { position: sticky; top: 0; z-index: 20; }
   header h1 { font-size: 18px; margin: 0; font-weight: 600; flex: 1; }
   header button {
     background: transparent;
@@ -70,12 +68,11 @@
     padding: 4px 10px;
     font-size: 14px;
   }
-  main { max-width: 760px; margin: 0 auto; padding: 12px 12px calc(88px + env(safe-area-inset-bottom)); }
+  main { max-width: 760px; margin: 0 auto; padding: 12px 12px calc(12px + env(safe-area-inset-bottom)); }
   .actionbar {
-    position: fixed; left: 0; right: 0; bottom: 0; z-index: 20;
-    background: rgba(255,255,255,.97); border-top: 1px solid var(--line);
-    box-shadow: 0 -2px 8px rgba(0,0,0,.06);
-    padding: 8px 12px calc(8px + env(safe-area-inset-bottom));
+    background: rgba(255,255,255,.97); border-bottom: 1px solid var(--line);
+    box-shadow: 0 2px 8px rgba(0,0,0,.06);
+    padding: 8px 12px;
   }
   .actionbar .inner { max-width: 760px; margin: 0 auto; display: flex; gap: 8px; }
   .actionbar button {
@@ -174,7 +171,7 @@
   mark { background: #ffe58a; }
   .empty { color: var(--sub); text-align: center; padding: 20px 0; }
   #toast {
-    position: fixed; left: 50%; bottom: calc(92px + env(safe-area-inset-bottom)); transform: translateX(-50%);
+    position: fixed; left: 50%; bottom: calc(24px + env(safe-area-inset-bottom)); transform: translateX(-50%);
     background: rgba(0,0,0,.8); color: #fff; padding: 8px 16px; border-radius: 20px;
     font-size: 14px; opacity: 0; transition: opacity .3s; pointer-events: none; z-index: 100;
     max-width: 90vw; text-align: center;
@@ -185,11 +182,20 @@
 </head>
 <body>
 
+<div class="topbar">
 <header>
   <h1>文字おこし</h1>
   <button id="listBtn" type="button">記録一覧</button>
   <button id="settingsBtn" type="button">設定</button>
 </header>
+<nav class="actionbar">
+  <div class="inner">
+    <button type="button" id="copyBtn">コピー</button>
+    <button type="button" id="shareBtn" class="btn-primary">共有</button>
+    <button type="button" id="saveBtn">保存</button>
+  </div>
+</nav>
+</div>
 
 <main>
   <div id="unsupported" class="card warn hidden">
@@ -230,13 +236,6 @@
   </div>
 </main>
 
-<nav class="actionbar">
-  <div class="inner">
-    <button type="button" id="copyBtn">コピー</button>
-    <button type="button" id="shareBtn" class="btn-primary">共有</button>
-    <button type="button" id="saveBtn">保存</button>
-  </div>
-</nav>
 
 <dialog id="listDlg">
   <h2>記録一覧</h2>
