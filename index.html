@@ -804,13 +804,14 @@
   // （ReazonSpeech は音声の長さにほぼ比例し、Whisper は30秒分まとめて処理するので長さによらずほぼ一定）
   const noteJobTime = (ms, sec) => {
     whisper.jobMs = whisper.jobMs ? whisper.jobMs * 0.6 + ms * 0.4 : ms;
-    const r = ms / Math.max(1, sec);
+    // ReazonSpeech は前後に約0.9秒ずつ無音を足して処理するので、その分も長さに含めて割る
+    const r = ms / (sec + 1.8);
     whisper.msPerSec = whisper.msPerSec ? whisper.msPerSec * 0.6 + r * 0.4 : r;
   };
   const estimateMs = (sec) => {
     // まだ1件も処理していないときは、Whisper は試運転の時間、ReazonSpeech は速いので0とみる
     if (!whisper.jobMs) return whisper.cfg && whisper.cfg.kind === 'reazon' ? 0 : whisper.avgMs || 0;
-    return whisper.cfg && whisper.cfg.kind === 'reazon' ? whisper.msPerSec * sec : whisper.jobMs;
+    return whisper.cfg && whisper.cfg.kind === 'reazon' ? whisper.msPerSec * (sec + 1.8) : whisper.jobMs;
   };
 
   // サンプリング周波数を 16kHz にそろえる
