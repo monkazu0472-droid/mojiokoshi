@@ -425,9 +425,10 @@
     return `[${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}] `;
   };
 
-  // 記録 r の末尾に文字を足す（stamp を渡すとその時刻を使う）
-  const appendTo = (r, text, stamp) => {
+  // 記録 r の末尾に文字を足す（stamp を渡すとその時刻を使う。cont が true なら文の途中なので末尾を「、」にする）
+  const appendTo = (r, text, stamp, cont) => {
     text = cleanText(text);
+    if (cont && settings.punct) text = text.replace(/。$/, '、');
     if (!text || /^[。？]$/.test(text)) return;
     let v = r.text;
     if (settings.time) {
@@ -810,8 +811,8 @@
   };
   // ---------- 日本語専用（ReazonSpeech）は1文ずつ処理する ----------
   // 間のあいた複数の文を1回で処理すると、一部の文を出さないことがあるため、
-  // 0.35秒以上の無音で文に分けてから、1つずつ文字にしてつなげる
-  const GAP_SPLIT = 0.35;
+  // 0.2秒以上の無音で文に分けてから、1つずつ文字にしてつなげる（早口や間の短い交代でも抜けにくくなる）
+  const GAP_SPLIT = 0.2;
   // 音声の静かな部分の大きさから、声とみなす大きさを決める
   const noiseThreshold = (audio) => {
     const F = 320, rs = [];
@@ -843,6 +844,13 @@
       return { audio: audio.slice(s, e), gap };
     });
   };
+  const SENTENCE_END = /(です|ます|ました|ません|でした|ください|下さい|ましょう|でしょう|ですね|ますね|ですよ|ますよ)$/;
+  const QUESTION_END = /(ですか|ますか|でしょうか|ませんか|ますかね)$/;
+  const sentenceSep = (prev, gap) => {
+    if (/[。？！、]$/.test(prev)) return '';
+    if (QUESTION_END.test(prev)) return '？';
+    return gap >= 0.8 || SENTENCE_END.test(prev) ? '。' : ' ';
+  };
   // 文字にする。日本語専用なら文に分けて1つずつ処理し、間の長さに合わせて「、」「。」でつなぐ
   const transcribeSplit = async (audio, thr) => {
     if (!(whisper.cfg && whisper.cfg.kind === 'reazon')) return transcribe(audio);
@@ -852,8 +860,9 @@
     texts.forEach((t, i) => {
       t = (t || '').trim();
       if (t) {
-        // 間が0.8秒以上なら文の終わりとみて「。」、短ければ「、」（句読点を付けない設定なら何も入れない）
-        if (out) out += settings.punct ? (gap >= 0.8 ? '。' : ' ') : '';
+        // 文の終わりの形（です・ます など）か、間が0.8秒以上なら「。」（問いかけなら「？」）、それ以外は「、」
+        // 句読点を付けない設定なら何も入れない
+        if (out) out += settings.punct ? sentenceSep(out, gap) : '';
         out += t;
         gap = 0;
       }
@@ -988,16 +997,19 @@
     }).catch(() => {}).finally(() => { live.partialBusy = false; });
   };
 
-  const flushChunk = () => {
+  // last：録音を止めたときの最後の区切り
+  const flushChunk = (last) => {
     if (!live.len) return;
     const audio = trimSilence(joinChunks());
     const voiced = live.voiceLen >= 16000 * 0.3;
+    // 話の途中で長さの上限に達して区切ったときは、文の途中とみて末尾を「、」にする
+    const cont = !last && live.silence < 16000 * 0.5;
     const cid = live.chunkId++;
     live.chunks = []; live.len = 0; live.voiceLen = 0; live.silence = 0;
     if (!voiced) { if (live.partialId === cid) clearPartial(); return; }
     const target = live.target, stamp = live.stamp;
     transcribeSplit(audio, voiceLevel()).then((t) => {
-      appendTo(target, t, stamp);
+      appendTo(target, t, stamp, cont);
       live.doneUpTo = Math.max(live.doneUpTo, cid);
       if (live.partialId <= cid) clearPartial();
     }).catch((e) => toast('文字にできませんでした：' + e.message));
@@ -1080,7 +1092,7 @@
     if (live.proc) { live.proc.onaudioprocess = null; try { live.proc.disconnect(); live.src.disconnect(); } catch (e) {} }
     if (live.stream) live.stream.getTracks().forEach((t) => t.stop());
     live.proc = null; live.src = null; live.stream = null;
-    flushChunk();
+    flushChunk(true);
     showLevel(0);
   };
 
@@ -1325,8 +1337,15 @@
         fileBar.style.width = Math.round(i / segs.length * 100) + '%';
         const piece = data.slice(s, e2);
         if (rmsOf(piece) < 0.002) continue;
-        const text = await transcribeSplit(piece, noiseThreshold(piece));
-        appendTo(target, text, `[${fmtDur(s / 16000)}] `);
+        const thr = noiseThreshold(piece);
+        const text = await transcribeSplit(piece, thr);
+        // 区切り目の前後の無音が短ければ、文の途中で区切ったとみる
+        let quiet = 0;
+        if (i + 1 < segs.length) {
+          for (let k = e2 - 320; k >= s && rmsOf(data, k, k + 320) <= thr; k -= 320) quiet += 320;
+          for (let k = e2; k + 320 <= data.length && rmsOf(data, k, k + 320) <= thr; k += 320) quiet += 320;
+        }
+        appendTo(target, text, `[${fmtDur(s / 16000)}] `, i + 1 < segs.length && quiet < 0.8 * 16000);
       }
       toast(fileCancel ? '途中でやめました' : '音声ファイルを文字にしました');
     } catch (err) {
