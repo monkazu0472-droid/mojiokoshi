@@ -808,6 +808,60 @@
     const r = ms / (sec + 1.8);
     whisper.msPerSec = whisper.msPerSec ? whisper.msPerSec * 0.6 + r * 0.4 : r;
   };
+  // ---------- 日本語専用（ReazonSpeech）は1文ずつ処理する ----------
+  // 間のあいた複数の文を1回で処理すると、一部の文を出さないことがあるため、
+  // 0.35秒以上の無音で文に分けてから、1つずつ文字にしてつなげる
+  const GAP_SPLIT = 0.35;
+  // 音声の静かな部分の大きさから、声とみなす大きさを決める
+  const noiseThreshold = (audio) => {
+    const F = 320, rs = [];
+    for (let s = 0; s + F <= audio.length; s += F) rs.push(rmsOf(audio, s, s + F));
+    if (!rs.length) return 0.004;
+    rs.sort((a, b) => a - b);
+    return Math.max(0.004, rs[Math.floor(rs.length * 0.1)] * 2.5);
+  };
+  // 文に分ける。返すのは [{ audio, gap }]（gap はその文の後の無音の秒数）
+  const splitUtterances = (audio, thr) => {
+    const F = 320, minGap = Math.round(GAP_SPLIT * 16000 / F), keep = 0.2 * 16000;
+    const voiced = [];
+    for (let s = 0; s + F <= audio.length; s += F) voiced.push(rmsOf(audio, s, s + F) > thr);
+    // 声の続く範囲（フレーム番号）を集める。短い無音はつなげる
+    const runs = [];
+    let start = -1, lastV = -1;
+    for (let i = 0; i < voiced.length; i++) {
+      if (!voiced[i]) continue;
+      if (start < 0) start = i;
+      else if (i - lastV - 1 >= minGap) { runs.push([start, lastV]); start = i; }
+      lastV = i;
+    }
+    if (start >= 0) runs.push([start, lastV]);
+    if (runs.length <= 1) return [{ audio, gap: 0 }];
+    return runs.map(([a, b], k) => {
+      const s = Math.max(0, a * F - keep);
+      const e = Math.min(audio.length, (b + 1) * F + keep);
+      const gap = k + 1 < runs.length ? (runs[k + 1][0] - b - 1) * F / 16000 : 0;
+      return { audio: audio.slice(s, e), gap };
+    });
+  };
+  // 文字にする。日本語専用なら文に分けて1つずつ処理し、間の長さに合わせて「、」「。」でつなぐ
+  const transcribeSplit = async (audio, thr) => {
+    if (!(whisper.cfg && whisper.cfg.kind === 'reazon')) return transcribe(audio);
+    const parts = splitUtterances(audio, thr);
+    const texts = await Promise.all(parts.map((p) => transcribe(p.audio)));
+    let out = '', gap = 0;
+    texts.forEach((t, i) => {
+      t = (t || '').trim();
+      if (t) {
+        // 間が0.8秒以上なら文の終わりとみて「。」、短ければ「、」（句読点を付けない設定なら何も入れない）
+        if (out) out += settings.punct ? (gap >= 0.8 ? '。' : ' ') : '';
+        out += t;
+        gap = 0;
+      }
+      gap += parts[i].gap;
+    });
+    return out;
+  };
+
   const estimateMs = (sec) => {
     // まだ1件も処理していないときは、Whisper は試運転の時間、ReazonSpeech は速いので0とみる
     if (!whisper.jobMs) return whisper.cfg && whisper.cfg.kind === 'reazon' ? 0 : whisper.avgMs || 0;
@@ -908,7 +962,12 @@
   // 話している途中の音声を仮に文字にする（確定の処理を待たせないよう、手が空いていて、すぐ終わる見込みのときだけ）
   const runPartial = () => {
     const id = live.chunkId;
-    const audio = trimSilence(joinChunks());
+    let audio = trimSilence(joinChunks());
+    // 日本語専用は、いま話している文（最後の文）だけを仮に文字にする（文をまたぐと抜けることがあるため）
+    if (whisper.cfg && whisper.cfg.kind === 'reazon') {
+      const parts = splitUtterances(audio, voiceLevel());
+      audio = parts[parts.length - 1].audio;
+    }
     const sec = audio.length / 16000;
     live.partialBusy = true;
     live.lastPartial = Date.now();
@@ -937,7 +996,7 @@
     live.chunks = []; live.len = 0; live.voiceLen = 0; live.silence = 0;
     if (!voiced) { if (live.partialId === cid) clearPartial(); return; }
     const target = live.target, stamp = live.stamp;
-    transcribe(audio).then((t) => {
+    transcribeSplit(audio, voiceLevel()).then((t) => {
       appendTo(target, t, stamp);
       live.doneUpTo = Math.max(live.doneUpTo, cid);
       if (live.partialId <= cid) clearPartial();
@@ -1006,7 +1065,8 @@
       // 間隔は2秒か、1回にかかる見込みの2倍の長いほう。1回に4秒以上かかりそうなら出さない（確定の文字が遅れるため）
       else if (!live.partialBusy && whisper.queued === 0 && live.voiceLen >= 16000
         && !(sec >= minSec - 0.5 && sil >= 0.2)) {
-        const est = estimateMs(sec);
+        // 日本語専用は最後の文だけを処理するので、文の長さ（5秒まで）で見込む
+        const est = estimateMs(isReazon ? Math.min(sec, 5) : sec);
         if (est <= 4000 && Date.now() - live.lastPartial > Math.max(2000, est * 2)) runPartial();
       }
     };
@@ -1070,6 +1130,22 @@
     interimEl.textContent = '';
   };
 
+  // 端末の音声認識を始める。始められなかったら少し待って試し直す（最初の開始も、切れた後の再開も同じ）
+  let recogOn = false;
+  const startRecog = () => {
+    const retry = () => {
+      if (state !== 'recording' || recogOn) return;
+      try {
+        recog.start();
+      } catch (e) {
+        restartTries++;
+        if (restartTries <= 20) setTimeout(retry, Math.min(1000, 100 * restartTries));
+        else setStatus('聞き取りが止まりました。一時停止して、もう一度始めてください');
+      }
+    };
+    retry();
+  };
+
   const startRec = async () => {
     if (starting) return;
     if (engine() === 'whisper') {
@@ -1096,13 +1172,13 @@
       renderMode();
     } else {
       restartTries = 0;
-      try { recog.start(); } catch (e) {}
       startMeter();
     }
     state = 'recording';
     startTimer();
     requestWakeLock();
     render();
+    if (engine() !== 'whisper') startRecog();
   };
   const halt = () => {
     if (engine() === 'whisper') stopLive();
@@ -1133,6 +1209,8 @@
     recog.maxAlternatives = 1;
 
     recog.onstart = () => {
+      recogOn = true;
+      restartTries = 0;
       if (state === 'recording') setStatus('<span class="dot"></span>聞き取り中…');
     };
     // iPhone の標準方式では、声を拾った・文字が来たときにメーターを動かす
@@ -1164,20 +1242,11 @@
     };
     // 端末の音声認識は、区切りや無音で勝手に止まる。録音中なら、確定前の文字を残してすぐ再開する
     recog.onend = () => {
+      recogOn = false;
       commitInterim();
       if (state !== 'recording') return;
       setStatus('<span class="dot"></span>再開中…');
-      const retry = () => {
-        if (state !== 'recording') return;
-        try {
-          recog.start();
-        } catch (e) {
-          restartTries++;
-          if (restartTries <= 20) setTimeout(retry, Math.min(1000, 100 * restartTries));
-          else setStatus('聞き取りが止まりました。一時停止して、もう一度始めてください');
-        }
-      };
-      retry();
+      startRecog();
     };
   }
 
@@ -1256,7 +1325,7 @@
         fileBar.style.width = Math.round(i / segs.length * 100) + '%';
         const piece = data.slice(s, e2);
         if (rmsOf(piece) < 0.002) continue;
-        const text = await transcribe(piece);
+        const text = await transcribeSplit(piece, noiseThreshold(piece));
         appendTo(target, text, `[${fmtDur(s / 16000)}] `);
       }
       toast(fileCancel ? '途中でやめました' : '音声ファイルを文字にしました');
