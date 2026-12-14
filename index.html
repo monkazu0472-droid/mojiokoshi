@@ -38,9 +38,10 @@
     --line: #d5d9e0;
     --text: #222;
     --sub: #666;
-    --fs: 17px;
+    --fs: 18px;
   }
   * { box-sizing: border-box; }
+  html, body { height: 100%; }
   body {
     margin: 0;
     font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Yu Gothic UI", "Meiryo", sans-serif;
@@ -48,113 +49,112 @@
     color: var(--text);
     font-size: 16px;
     line-height: 1.6;
-    padding-bottom: env(safe-area-inset-bottom);
+    /* 画面の高さにぴったり合わせ、ページ全体はスクロールさせない（文字欄の中だけスクロール） */
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+    height: 100dvh;
+    overflow: hidden;
   }
+  .topbar { flex: 0 0 auto; background: var(--main); padding-top: env(safe-area-inset-top); }
   header {
-    background: var(--main);
     color: #fff;
     padding: 10px 12px;
     display: flex;
     align-items: center;
     gap: 8px;
+    max-width: 760px;
+    margin: 0 auto;
   }
-  .topbar { position: sticky; top: 0; z-index: 20; background: var(--main); padding-top: env(safe-area-inset-top); }
   header h1 { font-size: 18px; margin: 0; font-weight: 600; flex: 1; }
   header button {
     background: transparent;
     color: #fff;
     border: 1px solid rgba(255,255,255,.6);
     border-radius: 6px;
-    padding: 4px 10px;
-    font-size: 14px;
+    padding: 6px 12px;
+    font-size: 15px;
   }
-  main { max-width: 760px; margin: 0 auto; padding: 12px 12px calc(12px + env(safe-area-inset-bottom)); }
-  .actionbar {
-    background: rgba(255,255,255,.97); border-bottom: 1px solid var(--line);
-    box-shadow: 0 2px 8px rgba(0,0,0,.06);
-    padding: 8px 12px;
-  }
-  .actionbar .inner { max-width: 760px; margin: 0 auto; display: flex; gap: 8px; }
-  .actionbar button {
-    flex: 1; min-height: 52px; font-size: 17px; font-weight: 600;
-    border: 1px solid var(--line); background: #fff; border-radius: 10px; color: var(--text);
-  }
-  .card {
-    background: var(--card);
-    border: 1px solid var(--line);
-    border-radius: 10px;
-    padding: 12px;
-    margin-bottom: 12px;
+  main {
+    flex: 1 1 auto;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    width: 100%;
+    max-width: 760px;
+    margin: 0 auto;
+    padding: 10px 12px calc(10px + env(safe-area-inset-bottom));
   }
   #title {
     width: 100%; font-size: 16px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px;
-    font-weight: 600; margin-bottom: 10px;
+    font-weight: 600; background: #fff;
   }
   .rec-buttons { display: flex; gap: 8px; }
   .rec-buttons button {
     flex: 1;
-    padding: 16px 8px;
-    font-size: 19px;
+    min-height: 64px;
+    font-size: 21px;
     font-weight: 700;
     border: none;
-    border-radius: 10px;
+    border-radius: 12px;
     color: #fff;
   }
   #recBtn { background: var(--main); }
   #recBtn.recording { background: #7f8c8d; }
   #stopBtn { background: var(--accent); flex: 0 0 34%; }
-  .meter { height: 6px; background: #e6e9ee; border-radius: 3px; margin-top: 10px; overflow: hidden; }
-  #meterBar { height: 100%; width: 0; background: #27ae60; transition: width .08s linear; }
-  .rec-info { display: flex; justify-content: space-between; align-items: center; margin-top: 6px; font-size: 14px; color: var(--sub); gap: 8px; }
+  .rec-info { display: flex; justify-content: space-between; align-items: center; font-size: 14px; color: var(--sub); gap: 8px; }
   #timer { font-variant-numeric: tabular-nums; font-size: 18px; color: var(--text); font-weight: 600; }
-  #mode { font-size: 12px; color: var(--sub); margin-top: 2px; }
-  #interim { color: #888; font-size: 15px; min-height: 1.6em; margin-top: 4px; }
-  #partial { color: #777; font-size: 16px; line-height: 1.6; margin-top: 4px; padding: 6px 8px; background: #f2f4f7; border-radius: 6px; }
-  #partial:empty { display: none; }
   .dot {
     display: inline-block; width: 10px; height: 10px; border-radius: 50%;
     background: var(--accent); margin-right: 6px; animation: blink 1s infinite;
   }
   @keyframes blink { 50% { opacity: .2; } }
-  #loadBox { margin-top: 8px; font-size: 14px; color: var(--sub); }
-  .bar { height: 8px; background: #e6e9ee; border-radius: 4px; overflow: hidden; margin-top: 4px; }
-  #loadBar { height: 100%; width: 0; background: var(--main); }
-  textarea {
+  .actions { display: flex; gap: 8px; }
+  .actions button {
+    flex: 1; min-height: 46px; font-size: 16px; font-weight: 600;
+    border: 1px solid var(--line); background: #fff; border-radius: 10px; color: var(--text);
+  }
+  .textwrap { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+  textarea#text {
+    flex: 1 1 auto;
+    min-height: 120px;
     width: 100%;
-    min-height: 45vh;
     font-size: var(--fs);
     line-height: 1.75;
     padding: 10px;
     border: 1px solid var(--line);
-    border-radius: 8px;
-    resize: vertical;
+    border-radius: 10px;
+    resize: none;
     font-family: inherit;
+    background: #fff;
   }
+  #interim { color: #888; font-size: 16px; min-height: 1.6em; margin-top: 4px; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+  .count { font-size: 12px; color: var(--sub); text-align: right; }
+  .notice { background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: 10px; font-size: 14px; color: var(--sub); }
+  .bar { height: 8px; background: #e6e9ee; border-radius: 4px; overflow: hidden; margin-top: 6px; }
+  .bar > div { height: 100%; width: 0; background: var(--main); }
   .row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
   .row button {
     flex: 1 1 22%;
-    padding: 12px 6px;
-    font-size: 15px;
+    min-height: 46px;
+    font-size: 16px;
     border: 1px solid var(--line);
     background: #fff;
-    border-radius: 8px;
+    border-radius: 10px;
     color: var(--text);
   }
-  .btn-primary { background: var(--main) !important; color: #fff !important; border-color: var(--main) !important; font-weight: 700; }
+  .primary, .btn-primary { background: var(--main) !important; color: #fff !important; border-color: var(--main) !important; }
   .btn-danger { color: var(--accent) !important; }
+  .menu button { display: block; width: 100%; min-height: 54px; margin-bottom: 8px; font-size: 17px; text-align: left; padding: 0 16px;
+    border: 1px solid var(--line); background: #fff; border-radius: 10px; color: var(--text); }
   button:disabled { opacity: .45; }
-  .count { font-size: 13px; color: var(--sub); text-align: right; margin-top: 4px; }
   .hidden { display: none !important; }
+  .warn { background: #fff4e5; border: 1px solid #f0c36d; border-radius: 10px; padding: 10px; font-size: 14px; }
   dialog {
     border: none; border-radius: 12px; padding: 16px; width: min(94vw, 560px);
     max-height: 80vh; max-height: calc(100dvh - 32px); overflow-y: auto;
   }
-  .dlg-actions {
-    position: sticky; bottom: -16px; z-index: 1;
-    background: #fff; border-top: 1px solid var(--line);
-    margin: 12px -16px -16px; padding: 10px 16px 16px;
-  }
-  .dlg-actions button { min-height: 50px; font-size: 16px; }
   dialog::backdrop { background: rgba(0,0,0,.4); }
   dialog h2 { font-size: 17px; margin: 0 0 10px; }
   dialog h3 { font-size: 15px; margin: 16px 0 4px; color: var(--main); }
@@ -162,17 +162,20 @@
   dialog input[type=text], dialog input[type=search], dialog textarea, dialog select {
     width: 100%; padding: 10px; font-size: 16px; border: 1px solid var(--line); border-radius: 8px; margin-top: 4px; background: #fff;
   }
-  dialog textarea { min-height: 120px; font-size: 15px; }
+  dialog textarea { min-height: 120px; font-size: 15px; font-family: inherit; }
+  .dlg-actions {
+    position: sticky; bottom: -16px; z-index: 1;
+    background: #fff; border-top: 1px solid var(--line);
+    margin: 12px -16px -16px; padding: 10px 16px 16px;
+  }
   .check { display: flex !important; align-items: center; gap: 8px; color: var(--text) !important; font-size: 15px !important; }
-  .check input { width: 20px; height: 20px; }
+  .check input { width: 22px; height: 22px; }
   .seg { display: flex; gap: 6px; margin-top: 4px; }
-  .seg button { flex: 1; padding: 8px; border: 1px solid var(--line); background: #fff; border-radius: 8px; font-size: 15px; }
+  .seg button { flex: 1; min-height: 42px; border: 1px solid var(--line); background: #fff; border-radius: 8px; font-size: 15px; }
   .seg button.active { background: var(--main); color: #fff; border-color: var(--main); }
   .note { font-size: 13px; color: var(--sub); margin: 4px 0 0; }
-  #list { list-style: none; padding: 0; margin: 10px 0 0; max-height: 58vh; overflow-y: auto; }
-  #list li {
-    border: 1px solid var(--line); border-radius: 8px; padding: 10px; margin-bottom: 8px; cursor: pointer;
-  }
+  #list { list-style: none; padding: 0; margin: 10px 0 0; }
+  #list li { border: 1px solid var(--line); border-radius: 8px; padding: 10px; margin-bottom: 8px; cursor: pointer; }
   #list li.current { border-color: var(--main); border-width: 2px; }
   #list .t { font-weight: 700; }
   #list .m { font-size: 12px; color: var(--sub); }
@@ -186,66 +189,71 @@
     max-width: 90vw; text-align: center;
   }
   #toast.show { opacity: 1; }
-  .warn { background: #fff4e5; border-color: #f0c36d; font-size: 14px; }
 </style>
 </head>
 <body>
 
 <div class="topbar">
-<header>
-  <h1>文字おこし</h1>
-  <button id="listBtn" type="button">記録一覧</button>
-  <button id="settingsBtn" type="button">設定</button>
-</header>
-<nav class="actionbar">
-  <div class="inner">
-    <button type="button" id="copyBtn">コピー</button>
-    <button type="button" id="shareBtn" class="btn-primary">共有</button>
-    <button type="button" id="saveBtn">保存</button>
-  </div>
-</nav>
+  <header>
+    <h1>文字おこし</h1>
+    <button id="listBtn" type="button">記録一覧</button>
+    <button id="settingsBtn" type="button">設定</button>
+  </header>
 </div>
 
 <main>
-  <div id="unsupported" class="card warn hidden">
-    このブラウザは標準の音声認識に対応していません。設定で「高精度」を選んでください。
+  <div id="unsupported" class="warn hidden">
+    このブラウザは音声認識に対応していません。iPhone は Safari、Android は Chrome で開いてください。
   </div>
 
-  <div class="card">
-    <input type="text" id="title" placeholder="題名">
-    <div class="rec-buttons">
-      <button id="recBtn" type="button">● 録音開始</button>
-      <button id="stopBtn" type="button" class="hidden">■ 終了</button>
-    </div>
-    <div class="meter"><div id="meterBar"></div></div>
-    <div class="rec-info">
-      <span id="status">ボタンを押して話してください</span>
-      <span id="timer">00:00</span>
-    </div>
-    <div id="mode"></div>
-    <div id="loadBox" class="hidden">
-      <span id="loadText">モデルを読み込み中…</span>
-      <div class="bar"><div id="loadBar"></div></div>
-      <div class="row"><button type="button" id="loadCancel">やめる</button></div>
-    </div>
+  <input type="text" id="title" placeholder="題名">
+  <div class="rec-buttons">
+    <button id="recBtn" type="button">● 録音開始</button>
+    <button id="stopBtn" type="button" class="hidden">■ 終了</button>
+  </div>
+  <div class="rec-info">
+    <span id="status">ボタンを押して話してください</span>
+    <span id="timer">00:00</span>
+  </div>
+
+  <nav class="actions">
+    <button type="button" id="copyBtn">コピー</button>
+    <button type="button" id="shareBtn" class="primary">共有</button>
+    <button type="button" id="saveBtn">保存</button>
+    <button type="button" id="moreBtn">その他</button>
+  </nav>
+
+  <div id="loadBox" class="notice hidden">
+    <span id="loadText">モデルを読み込み中…</span>
+    <div class="bar"><div id="loadBar"></div></div>
+    <div class="row"><button type="button" id="loadCancel">やめる</button></div>
+  </div>
+  <div id="fileBox" class="notice hidden">
+    <span id="fileText"></span>
+    <div class="bar"><div id="fileBar"></div></div>
+    <div class="row"><button type="button" id="fileCancel">やめる</button></div>
+  </div>
+
+  <div class="textwrap">
+    <textarea id="text" placeholder="録音を始めると、ここに文字が入ります。手で直すこともできます。"></textarea>
     <div id="interim"></div>
-    <div id="partial"></div>
-  </div>
-
-  <div class="card">
-    <textarea id="text" placeholder="ここに認識した文字が入ります。手で直すこともできます。"></textarea>
     <div class="count" id="count">0 文字</div>
-    <div class="row">
-      <button type="button" id="fileBtn">音声ファイルを文字にする</button>
-    </div>
-    <div class="row">
-      <button type="button" id="newBtn">新しい記録</button>
-      <button type="button" id="deleteBtn" class="btn-danger">この記録を消す</button>
-    </div>
-    <input type="file" id="fileInput" accept="audio/*,video/*,.m4a,.mp3,.wav,.aac,.mp4" class="hidden">
   </div>
+  <input type="file" id="fileInput" accept="audio/*,video/*,.m4a,.mp3,.wav,.aac,.mp4" class="hidden">
 </main>
 
+<dialog id="moreDlg">
+  <h2>その他</h2>
+  <div class="menu">
+    <button type="button" id="fileBtn">音声ファイルを文字にする</button>
+    <button type="button" id="newBtn">新しい記録</button>
+    <button type="button" id="deleteBtn" class="btn-danger">この記録を消す</button>
+  </div>
+  <p class="note">音声ファイル：ボイスメモなどで録った音声を、端末の中で文字にします。初回だけモデルを読み込みます（スマホ 約160MB・GPU のある PC 約570MB）。音声は外に送りません。</p>
+  <div class="row dlg-actions">
+    <button type="button" id="moreClose">閉じる</button>
+  </div>
+</dialog>
 
 <dialog id="listDlg">
   <h2>記録一覧</h2>
@@ -259,23 +267,6 @@
 <dialog id="settings">
   <h2>設定</h2>
 
-  <h3>認識の方式</h3>
-  <div class="seg" id="engineSeg">
-    <button type="button" data-v="browser">標準</button>
-    <button type="button" data-v="whisper">高精度</button>
-  </div>
-  <p class="note">標準：ブラウザの音声認識。すぐ文字になる。<br>
-    高精度：音声認識のモデルを端末の中で動かす。聞き間違い・離れた声・雑音に強いが、数秒遅れて文字になる。初回だけモデルを読み込む。音声は外に送らない。読み込みの途中で止まったときは、次から自動で軽い設定にする。</p>
-  <label>高精度のモデル
-    <select id="modelSel">
-      <option value="auto">自動（GPU のある PC は Whisper 大、それ以外は日本語専用）</option>
-      <option value="reazon">日本語専用 ReazonSpeech（約160MB・速い。スマホ向け）</option>
-      <option value="large">Whisper 大（約570MB・GPU のある PC 向け）</option>
-      <option value="small">Whisper 小（約250MB）</option>
-      <option value="base">Whisper 最小（約80MB・精度は落ちる）</option>
-    </select>
-  </label>
-
   <h3>文字の整え</h3>
   <label class="check"><input type="checkbox" id="optPunct"> 句読点を自動で付ける</label>
   <label class="check"><input type="checkbox" id="optFiller"> つなぎ言葉（えー・あのー など）を消す</label>
@@ -288,10 +279,21 @@
   <h3>表示</h3>
   <label>文字の大きさ
     <div class="seg" id="fontSeg">
-      <button type="button" data-v="15px">小</button>
-      <button type="button" data-v="17px">中</button>
-      <button type="button" data-v="21px">大</button>
+      <button type="button" data-v="16px">小</button>
+      <button type="button" data-v="18px">中</button>
+      <button type="button" data-v="22px">大</button>
     </div>
+  </label>
+
+  <h3>音声ファイルの文字おこし</h3>
+  <label>使うモデル
+    <select id="modelSel">
+      <option value="auto">自動（GPU のある PC は Whisper 大、それ以外は日本語専用）</option>
+      <option value="reazon">日本語専用 ReazonSpeech（約160MB・スマホ向け）</option>
+      <option value="large">Whisper 大（約570MB・GPU のある PC 向け）</option>
+      <option value="small">Whisper 小（約250MB）</option>
+      <option value="base">Whisper 最小（約80MB・精度は落ちる）</option>
+    </select>
   </label>
 
   <div class="row dlg-actions">
@@ -314,23 +316,14 @@
     settings: 'mojiokoshi.settings',
   };
 
-  // ---------- 前の版のデータを引き継ぐ ----------
-  (() => {
-    const oldRaw = localStorage.getItem('mojiokoshi.raw');
-    if (oldRaw && !localStorage.getItem(K.records)) {
-      const now = Date.now();
-      localStorage.setItem(K.records, JSON.stringify([{
-        id: String(now), title: '前の記録', created: now, updated: now, text: oldRaw, duration: 0,
-      }]));
-      localStorage.setItem(K.current, String(now));
-    }
-    ['mojiokoshi.raw', 'mojiokoshi.fixed', 'mojiokoshi.terms', 'mojiokoshi.timeOpt',
-     'mojiokoshi.apiKey', 'mojiokoshi.model'].forEach((k) => localStorage.removeItem(k));
-  })();
+  // 前の版で使っていて、いまは使わない保存データを片付ける
+  ['mojiokoshi.raw', 'mojiokoshi.fixed', 'mojiokoshi.terms', 'mojiokoshi.timeOpt',
+   'mojiokoshi.apiKey', 'mojiokoshi.model'].forEach((k) => localStorage.removeItem(k));
 
   // ---------- 設定 ----------
-  const DEFAULT_SETTINGS = { engine: 'browser', model: 'auto', punct: true, filler: true, time: false, fs: '17px', dict: '' };
+  const DEFAULT_SETTINGS = { model: 'auto', punct: true, filler: true, time: false, fs: '18px', dict: '' };
   let settings = { ...DEFAULT_SETTINGS, ...JSON.parse(localStorage.getItem(K.settings) || '{}') };
+  delete settings.engine;
   const applyFont = () => document.documentElement.style.setProperty('--fs', settings.fs);
   applyFont();
 
@@ -361,12 +354,14 @@
 
   const textEl = $('text'), titleEl = $('title');
   const updateCount = () => { $('count').textContent = textEl.value.length + ' 文字'; };
+  const scrollToEnd = () => { textEl.scrollTop = textEl.scrollHeight; };
   const showCurrent = () => {
     localStorage.setItem(K.current, current.id);
     textEl.value = current.text;
     titleEl.value = current.title;
     $('timer').textContent = fmtDur(current.duration);
     updateCount();
+    scrollToEnd();
   };
   const touch = (r) => { r.updated = Date.now(); persist(); };
 
@@ -384,7 +379,7 @@
   // ---------- 認識した文字の整え ----------
   const FILLER = /(ええっと|えーっと|えーと|ええと|えっと|えー+|あー+|あのー+|あの〜+|そのー+|うーん+|うー+ん|んー+|まあー+)[、。\s]*/g;
   const FILLER_HEAD = /^(あの|その|まあ|なんか)(\s+|、)/;
-  // Whisper が無音のときに作りがちな決まり文句
+  // 音声認識のモデルが無音のときに作りがちな決まり文句
   const HALLUCINATION = /^(ご視聴ありがとうございました|ご視聴ありがとうございます|チャンネル登録(よろしくお願いします|お願いします)?|高評価|字幕|最後までご視聴|おやすみなさい)[。！!\s]*$/;
 
   const parseDict = () => settings.dict.split('\n').map((line) => {
@@ -431,39 +426,20 @@
     r.text = v;
     touch(r);
     if (r === current) {
+      // 手で直している最中は、カーソルの位置を変えないよう末尾へ送らない
+      const editing = document.activeElement === textEl;
+      const sel = editing ? [textEl.selectionStart, textEl.selectionEnd] : null;
       textEl.value = v;
-      textEl.scrollTop = textEl.scrollHeight;
+      if (editing) textEl.setSelectionRange(sel[0], sel[1]);
+      else scrollToEnd();
       updateCount();
     }
   };
 
-  // ---------- 音量メーター ----------
-  const meterBar = $('meterBar');
-  const showLevel = (rms) => { meterBar.style.width = Math.min(100, Math.sqrt(rms) * 260) + '%'; };
-  let meter = null; // 標準方式のときだけ使う
-  const startMeter = async () => {
-    if (IS_IOS) return; // iPhone では標準の認識とマイクを取り合うので使わない
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      const ctx = new (window.AudioContext || window.webkitAudioContext)();
-      const src = ctx.createMediaStreamSource(stream);
-      const an = ctx.createAnalyser();
-      an.fftSize = 1024;
-      src.connect(an);
-      const buf = new Float32Array(an.fftSize);
-      let raf = 0;
-      const loop = () => {
-        an.getFloatTimeDomainData(buf);
-        let s = 0;
-        for (let i = 0; i < buf.length; i++) s += buf[i] * buf[i];
-        showLevel(Math.sqrt(s / buf.length));
-        raf = requestAnimationFrame(loop);
-      };
-      loop();
-      meter = { stop: () => { cancelAnimationFrame(raf); stream.getTracks().forEach((t) => t.stop()); ctx.close(); showLevel(0); } };
-    } catch (e) {}
-  };
-  const stopMeter = () => { if (meter) { meter.stop(); meter = null; } };
+  const statusEl = $('status'), interimEl = $('interim');
+  // 端末の中で動かすモデルの表示（ファイルの文字おこし中は進み具合の欄に出すので、ここでは何もしない）
+  const renderMode = () => {};
+  const renderBusy = () => {};
 
   // ---------- Whisper（端末の中で動かす） ----------
   const WORKER_CODE = `
@@ -804,143 +780,12 @@
     return Math.sqrt(sum / Math.max(1, e - s));
   };
 
-  // ---------- 高精度方式のマイク取り込み ----------
-  const live = {
-    ctx: null, stream: null, proc: null, chunks: [], len: 0, voiceLen: 0, silence: 0, noise: 0.005, target: null,
-    chunkId: 0, doneUpTo: -1, partialId: -1, partialBusy: false, lastPartial: 0,
-  };
-  const partialEl = $('partial');
-  const clearPartial = () => { partialEl.textContent = ''; live.partialId = -1; };
 
-  const joinChunks = () => {
-    const audio = new Float32Array(live.len);
-    let o = 0;
-    live.chunks.forEach((c) => { audio.set(c, o); o += c.length; });
-    return audio;
-  };
-
-  // 話している途中の音声を仮に文字にする（確定の処理を待たせないよう、手が空いているときだけ）
-  const runPartial = () => {
-    const id = live.chunkId;
-    const audio = joinChunks();
-    live.partialBusy = true;
-    live.lastPartial = Date.now();
-    const p = whisper.chain.then(() => new Promise((resolve, reject) => {
-      const jid = ++whisper.seq;
-      whisper.jobs.set(jid, { resolve, reject });
-      whisper.worker.postMessage({ type: 'run', id: jid, audio }, [audio.buffer]);
-    }));
-    whisper.chain = p.catch(() => {});
-    p.then((t) => {
-      // すでに確定した区切りの仮の文字は出さない
-      if (id <= live.doneUpTo || state !== 'recording') return;
-      const text = cleanText(t).replace(/。$/, '');
-      if (text) { partialEl.textContent = text + ' …'; live.partialId = id; }
-    }).catch(() => {}).finally(() => { live.partialBusy = false; });
-  };
-
-  const flushChunk = () => {
-    if (!live.len) return;
-    const audio = joinChunks();
-    const voiced = live.voiceLen >= 16000 * 0.3;
-    const cid = live.chunkId++;
-    live.chunks = []; live.len = 0; live.voiceLen = 0; live.silence = 0;
-    if (!voiced) { if (live.partialId === cid) clearPartial(); return; }
-    const target = live.target, stamp = live.stamp;
-    transcribe(audio).then((t) => {
-      appendTo(target, t, stamp);
-      live.doneUpTo = Math.max(live.doneUpTo, cid);
-      if (live.partialId <= cid) clearPartial();
-    }).catch((e) => toast('文字にできませんでした：' + e.message));
-  };
-
-  const startLive = async () => {
-    live.stream = await navigator.mediaDevices.getUserMedia({
-      // 端末の声の加工（雑音消し・音量合わせ・こだま消し）は声をゆがめることがあるので切る
-      audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 1 },
-    });
-    if (live.ctx.state === 'suspended') await live.ctx.resume();
-    let src;
-    try {
-      src = live.ctx.createMediaStreamSource(live.stream);
-    } catch (e) {
-      // 16kHz の音声処理に対応していないブラウザでは、標準の設定で作り直す
-      try { live.ctx.close(); } catch (_) {}
-      live.ctx = new (window.AudioContext || window.webkitAudioContext)();
-      await live.ctx.resume();
-      src = live.ctx.createMediaStreamSource(live.stream);
-    }
-    const proc = live.ctx.createScriptProcessor(live.ctx.sampleRate <= 16000 ? 2048 : 4096, 1, 1);
-    const rate = live.ctx.sampleRate;
-    proc.onaudioprocess = (e) => {
-      const input = e.inputBuffer.getChannelData(0);
-      const rms = rmsOf(input);
-      showLevel(rms);
-      const isVoice = rms > Math.max(live.noise * 2.5, 0.004);
-      if (!isVoice) live.noise = live.noise * 0.95 + rms * 0.05;
-      const pcm = resample(new Float32Array(input), rate);
-      if (!live.len) live.stamp = clockStamp();
-      live.chunks.push(pcm);
-      live.len += pcm.length;
-      if (isVoice) { live.voiceLen += pcm.length; live.silence = 0; } else live.silence += pcm.length;
-      const sec = live.len / 16000, sil = live.silence / 16000;
-      // 処理の回数を減らすため、ある程度たまってから話の切れ目（0.6秒の無音）で区切る。28秒で必ず区切る。
-      // 1回の処理が遅い（CPU で動かしている）ときは、長めにためて処理が話す速さに追いつくようにする
-      const isReazon = whisper.cfg && whisper.cfg.kind === 'reazon';
-      const minSec = isReazon ? 6 : whisper.avgMs > 6000 ? 20 : 8;
-      const maxSec = isReazon ? 15 : 28;
-      if ((sec >= minSec && sil >= 0.6) || sec >= maxSec) flushChunk();
-      // 無音だけが長く続いたら捨てる
-      else if (!live.voiceLen && sec >= 5) { live.chunks = []; live.len = 0; live.silence = 0; }
-      // 速く動くモデルなら、2秒ごとに途中の文字を仮に出す
-      else if ((isReazon || (whisper.cfg && whisper.cfg.device === 'webgpu'))
-        && !live.partialBusy && whisper.queued === 0 && live.voiceLen >= 16000
-        && Date.now() - live.lastPartial > 2000) runPartial();
-    };
-    src.connect(proc);
-    proc.connect(live.ctx.destination);
-    live.src = src;
-    live.proc = proc;
-  };
-
-  const stopLive = () => {
-    if (live.proc) { live.proc.onaudioprocess = null; try { live.proc.disconnect(); live.src.disconnect(); } catch (e) {} }
-    if (live.stream) live.stream.getTracks().forEach((t) => t.stop());
-    live.proc = null; live.src = null; live.stream = null;
-    flushChunk();
-    showLevel(0);
-  };
-
-  // ---------- 録音の操作 ----------
+  // ---------- 録音（端末の標準の音声認識） ----------
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-  const recBtn = $('recBtn'), stopBtn = $('stopBtn'), statusEl = $('status'), interimEl = $('interim');
-  let recog = null, state = 'idle', starting = false, wakeLock = null, tick = null, startedAt = 0, baseDur = 0, pendingInterim = '';
-
-  const engine = () => (settings.engine === 'whisper' || !SR ? 'whisper' : 'browser');
-
-  const renderMode = () => {
-    $('mode').textContent = engine() === 'whisper'
-      ? `方式：高精度（${whisper.cfg ? whisper.cfg.label + '・' + (whisper.cfg.device === 'webgpu' ? 'GPU' : 'CPU×' + (whisper.threads || 1)) : ''}）`
-      : '方式：標準';
-  };
-  const renderBusy = () => {
-    // 音声ファイルのときは、そちらの進み具合を出す
-    if (engine() !== 'whisper' || fileBusy) {
-      clearInterval(whisper.busyTimer);
-      whisper.busyTimer = null;
-      return;
-    }
-    if (whisper.queued > 0) {
-      const now = whisper.jobStart ? Math.floor((Date.now() - whisper.jobStart) / 1000) : 0;
-      const avg = whisper.avgMs ? `・1件あたり約${Math.round(whisper.avgMs / 1000)}秒` : '';
-      interimEl.textContent = `文字にしています…（残り ${whisper.queued}件${avg}・いま${now}秒）`;
-      if (!whisper.busyTimer) whisper.busyTimer = setInterval(renderBusy, 1000);
-    } else {
-      interimEl.textContent = '';
-      clearInterval(whisper.busyTimer);
-      whisper.busyTimer = null;
-    }
-  };
+  const recBtn = $('recBtn'), stopBtn = $('stopBtn');
+  let recog = null, state = 'idle', wakeLock = null, tick = null, startedAt = 0, baseDur = 0, pendingInterim = '';
+  let restartTries = 0;
 
   const requestWakeLock = async () => {
     try { if ('wakeLock' in navigator) wakeLock = await navigator.wakeLock.request('screen'); } catch (e) {}
@@ -965,14 +810,15 @@
     }
   };
 
+  const setStatus = (html) => { statusEl.innerHTML = html; };
   const render = () => {
     recBtn.classList.toggle('recording', state === 'recording');
     recBtn.textContent = state === 'recording' ? '‖ 一時停止' : state === 'paused' ? '● 再開' : '● 録音開始';
-    recBtn.disabled = starting || fileBusy;
+    recBtn.disabled = !SR || fileBusy;
     stopBtn.classList.toggle('hidden', state === 'idle');
-    statusEl.innerHTML = state === 'recording' ? '<span class="dot"></span>聞き取り中…'
-      : state === 'paused' ? '一時停止中' : 'ボタンを押して話してください';
-    if (engine() === 'browser' && state !== 'recording') interimEl.textContent = '';
+    setStatus(state === 'recording' ? '<span class="dot"></span>聞き取り中…'
+      : state === 'paused' ? '一時停止中' : 'ボタンを押して話してください');
+    if (state !== 'recording') interimEl.textContent = '';
   };
 
   const commitInterim = () => {
@@ -980,40 +826,17 @@
     interimEl.textContent = '';
   };
 
-  const startRec = async () => {
-    if (starting) return;
-    if (engine() === 'whisper') {
-      starting = true;
-      render();
-      // iPhone では押した直後に音声の準備をしないと音が取れない
-      if (!live.ctx) {
-        const AC = window.AudioContext || window.webkitAudioContext;
-        try { live.ctx = new AC({ sampleRate: 16000 }); } catch (e) { live.ctx = new AC(); }
-      }
-      live.ctx.resume();
-      try {
-        await ensureWhisper();
-        live.target = current;
-        await startLive();
-      } catch (e) {
-        starting = false;
-        if (e.name === 'NotAllowedError') toast('マイクの使用が許可されていません');
-        render();
-        return;
-      }
-      starting = false;
-    } else {
-      try { recog.start(); } catch (e) {}
-      startMeter();
-    }
+  const startRec = () => {
+    restartTries = 0;
+    try { recog.start(); } catch (e) {}
     state = 'recording';
     startTimer();
     requestWakeLock();
     render();
   };
   const halt = () => {
-    if (engine() === 'whisper') stopLive();
-    else { recog.stop(); commitInterim(); stopMeter(); }
+    try { recog.stop(); } catch (e) {}
+    commitInterim();
     stopTimer();
     releaseWakeLock();
   };
@@ -1035,7 +858,11 @@
     recog.interimResults = true;
     recog.maxAlternatives = 1;
 
+    recog.onstart = () => {
+      if (state === 'recording') setStatus('<span class="dot"></span>聞き取り中…');
+    };
     recog.onresult = (e) => {
+      restartTries = 0;
       let interim = '';
       for (let i = e.resultIndex; i < e.results.length; i++) {
         const r = e.results[i];
@@ -1049,20 +876,29 @@
       if (e.error === 'not-allowed' || e.error === 'service-not-allowed') {
         state = 'idle';
         stopTimer();
-        stopMeter();
         releaseWakeLock();
         render();
-        toast('マイクの使用が許可されていません');
-      } else if (e.error !== 'no-speech' && e.error !== 'aborted') {
-        statusEl.textContent = 'エラー：' + e.error;
+        toast('マイクの使用が許可されていません。設定でマイクを許可してください', 4000);
+      } else if (e.error === 'network') {
+        setStatus('通信が切れました。再開を試みています…');
       }
     };
-    // 区切りで止まったら、確定前の文字を残してすぐ再開する
+    // 端末の音声認識は、区切りや無音で勝手に止まる。録音中なら、確定前の文字を残してすぐ再開する
     recog.onend = () => {
       commitInterim();
-      if (state === 'recording' && engine() === 'browser') {
-        try { recog.start(); } catch (e) { setTimeout(() => { try { recog.start(); } catch (_) {} }, 200); }
-      }
+      if (state !== 'recording') return;
+      setStatus('<span class="dot"></span>再開中…');
+      const retry = () => {
+        if (state !== 'recording') return;
+        try {
+          recog.start();
+        } catch (e) {
+          restartTries++;
+          if (restartTries <= 20) setTimeout(retry, Math.min(1000, 100 * restartTries));
+          else setStatus('聞き取りが止まりました。一時停止して、もう一度始めてください');
+        }
+      };
+      retry();
     };
   }
 
@@ -1072,20 +908,24 @@
     if (document.visibilityState === 'visible' && state === 'recording') requestWakeLock();
   });
 
-  // ---------- 音声ファイルの文字おこし ----------
-  let fileBusy = false;
-  $('fileBtn').onclick = () => $('fileInput').click();
+  // ---------- 音声ファイルの文字おこし（端末の中のモデル） ----------
+  let fileBusy = false, fileCancel = false;
+  const fileBox = $('fileBox'), fileText = $('fileText'), fileBar = $('fileBar');
+  $('fileBtn').onclick = () => { $('moreDlg').close(); $('fileInput').click(); };
+  $('fileCancel').onclick = () => { fileCancel = true; fileText.textContent = 'やめています…'; };
   $('fileInput').onchange = async (e) => {
     const file = e.target.files[0];
     e.target.value = '';
     if (!file) return;
     stopIfActive();
     fileBusy = true;
-    $('fileBtn').disabled = true;
+    fileCancel = false;
     render();
     try {
       await ensureWhisper();
-      interimEl.textContent = '音声を読み込み中…';
+      fileBox.classList.remove('hidden');
+      fileText.textContent = '音声を読み込み中…';
+      fileBar.style.width = '0%';
       const ab = await file.arrayBuffer();
       let decoded, data;
       try {
@@ -1103,12 +943,12 @@
       }
       data = resample(data, decoded.sampleRate);
 
-      // 20〜28秒のあいだの、いちばん静かなところで区切る
+      // いちばん静かなところで区切る（日本語専用は 15〜25 秒、Whisper は 20〜28 秒）
+      const isReazon = whisper.cfg && whisper.cfg.kind === 'reazon';
       const segs = [];
       const F = 1600; // 0.1秒
       let pos = 0;
       while (pos < data.length) {
-        const isReazon = whisper.cfg && whisper.cfg.kind === 'reazon';
         let end = Math.min(data.length, pos + (isReazon ? 25 : 28) * 16000);
         if (end < data.length) {
           let best = end, bestR = Infinity;
@@ -1131,22 +971,21 @@
       const target = current;
 
       for (let i = 0; i < segs.length; i++) {
+        if (fileCancel) break;
         const [s, e2] = segs[i];
-        interimEl.textContent = `音声ファイルを文字にしています… ${i + 1} / ${segs.length}`;
+        fileText.textContent = `音声ファイルを文字にしています… ${i + 1} / ${segs.length}`;
+        fileBar.style.width = Math.round(i / segs.length * 100) + '%';
         const piece = data.slice(s, e2);
         if (rmsOf(piece) < 0.002) continue;
-        const t = s / 16000;
-        const stamp = `[${fmtDur(t)}] `;
         const text = await transcribe(piece);
-        appendTo(target, text, stamp);
+        appendTo(target, text, `[${fmtDur(s / 16000)}] `);
       }
-      toast('音声ファイルを文字にしました');
+      toast(fileCancel ? '途中でやめました' : '音声ファイルを文字にしました');
     } catch (err) {
       if (err.message !== 'cancel' && err.message !== 'reload') toast('音声ファイルを文字にできませんでした：' + err.message, 5000);
     } finally {
       fileBusy = false;
-      $('fileBtn').disabled = false;
-      interimEl.textContent = '';
+      fileBox.classList.add('hidden');
       render();
     }
   };
@@ -1187,8 +1026,11 @@
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   };
 
-  // ---------- 新しい記録・消す ----------
+  // ---------- その他（新しい記録・消す） ----------
+  $('moreBtn').onclick = () => $('moreDlg').showModal();
+  $('moreClose').onclick = () => $('moreDlg').close();
   $('newBtn').onclick = () => {
+    $('moreDlg').close();
     stopIfActive();
     if (!current.text.trim()) {
       current.title = '記録 ' + fmtDate(Date.now());
@@ -1201,6 +1043,7 @@
     toast('新しい記録にしました');
   };
   $('deleteBtn').onclick = () => {
+    $('moreDlg').close();
     if (!confirm(`「${current.title}」を消します。元に戻せません。よろしいですか。`)) return;
     stopIfActive();
     records = records.filter((r) => r.id !== current.id);
@@ -1251,26 +1094,19 @@
 
   // ---------- 設定画面 ----------
   const dlg = $('settings');
-  const segValue = {};
-  const bindSeg = (id) => {
-    $(id).addEventListener('click', (e) => {
-      const b = e.target.closest('button');
-      if (!b) return;
-      segValue[id] = b.dataset.v;
-      renderSeg(id);
-    });
+  let fsChoice = settings.fs;
+  const renderFontSeg = () => {
+    document.querySelectorAll('#fontSeg button').forEach((b) => b.classList.toggle('active', b.dataset.v === fsChoice));
   };
-  const renderSeg = (id) => {
-    document.querySelectorAll(`#${id} button`).forEach((b) => b.classList.toggle('active', b.dataset.v === segValue[id]));
-  };
-  bindSeg('engineSeg');
-  bindSeg('fontSeg');
-
+  $('fontSeg').addEventListener('click', (e) => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    fsChoice = b.dataset.v;
+    renderFontSeg();
+  });
   $('settingsBtn').onclick = () => {
-    segValue.engineSeg = settings.engine;
-    segValue.fontSeg = settings.fs;
-    renderSeg('engineSeg');
-    renderSeg('fontSeg');
+    fsChoice = settings.fs;
+    renderFontSeg();
     $('modelSel').value = settings.model;
     $('optPunct').checked = settings.punct;
     $('optFiller').checked = settings.filler;
@@ -1281,21 +1117,18 @@
   $('settingsCancel').onclick = () => dlg.close();
   $('settingsSave').onclick = () => {
     const next = {
-      engine: segValue.engineSeg,
       model: $('modelSel').value,
       punct: $('optPunct').checked,
       filler: $('optFiller').checked,
       time: $('optTime').checked,
-      fs: segValue.fontSeg,
+      fs: fsChoice,
       dict: $('dict').value.trim(),
     };
-    if (next.engine !== settings.engine) stopIfActive();
     // モデルを選び直したら、止まった記録を消してもう一度試せるようにする
     if (next.model !== settings.model) { whisper.ready = false; whisper.cfg = null; localStorage.removeItem(K_BAD); }
     settings = next;
     localStorage.setItem(K.settings, JSON.stringify(settings));
     applyFont();
-    renderMode();
     dlg.close();
     toast('保存しました');
   };
@@ -1303,7 +1136,6 @@
   window.addEventListener('pagehide', () => { if (tick) stopTimer(); });
 
   showCurrent();
-  renderMode();
   render();
 })();
 </script>
