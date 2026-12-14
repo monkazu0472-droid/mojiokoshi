@@ -129,7 +129,7 @@
     font-family: inherit;
     background: #fff;
   }
-  #interim { color: #888; font-size: 16px; min-height: 1.6em; margin-top: 4px; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+  #interim { color: #888; font-size: 16px; line-height: 1.6; min-height: 1.6em; margin-top: 4px; overflow-wrap: anywhere; }
   .meter { height: 6px; background: #e6e9ee; border-radius: 3px; overflow: hidden; }
   #meterBar { height: 100%; width: 0; background: #27ae60; transition: width .08s linear; }
   #meterBar.pseudo { background: #3b82f6; transition: width .1s linear; }
@@ -254,6 +254,7 @@
     <button type="button" id="fileBtn">音声ファイルを文字にする</button>
     <button type="button" id="newBtn">新しい記録</button>
     <button type="button" id="deleteBtn" class="btn-danger">この記録を消す</button>
+    <button type="button" id="diagBtn">動作の記録をコピー（不具合の調査用）</button>
   </div>
   <p class="note">音声ファイル：ボイスメモなどで録った音声を、端末の中で文字にします。初回だけモデルを読み込みます（スマホ 約160MB・GPU のある PC 約570MB）。音声は外に送りません。</p>
   <div class="row dlg-actions">
@@ -324,6 +325,17 @@
   const UA = navigator.userAgent;
   const IS_IOS = /iPhone|iPad|iPod/.test(UA) || (/Macintosh/.test(UA) && navigator.maxTouchPoints > 1);
   const IS_MOBILE = IS_IOS || /Android/i.test(UA);
+
+  // ---------- 動作の記録（原因を調べるため。話した内容は入れず、文字数と時間だけ残す） ----------
+  const diag = {
+    t0: Date.now(), lines: [], n: {},
+    log(msg) {
+      this.lines.push(((Date.now() - this.t0) / 1000).toFixed(1) + '秒 ' + msg);
+      if (this.lines.length > 400) this.lines.splice(0, this.lines.length - 400);
+    },
+    inc(k, v = 1) { this.n[k] = (this.n[k] || 0) + v; },
+    max(k, v) { if (!(this.n[k] >= v)) this.n[k] = v; },
+  };
   const K = {
     records: 'mojiokoshi.records',
     current: 'mojiokoshi.currentId',
@@ -376,7 +388,15 @@
     updateCount();
     scrollToEnd();
   };
-  const touch = (r) => { r.updated = Date.now(); persist(); };
+  // 文字が増えるたびに全部の記録を書き直すと重いので、1秒ごとにまとめて保存する
+  let persistTimer = 0;
+  const flushPersist = () => { if (persistTimer) { clearTimeout(persistTimer); persistTimer = 0; persist(); } };
+  const touch = (r) => {
+    r.updated = Date.now();
+    if (!persistTimer) persistTimer = setTimeout(() => { persistTimer = 0; persist(); }, 1000);
+  };
+  window.addEventListener('pagehide', flushPersist);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flushPersist(); });
 
   textEl.addEventListener('input', () => { current.text = textEl.value; touch(current); updateCount(); });
   titleEl.addEventListener('input', () => { current.title = titleEl.value; touch(current); });
@@ -451,6 +471,8 @@
   };
 
   const statusEl = $('status'), interimEl = $('interim');
+  // 灰色の文字（話している途中の仮の文字）。長いときは最新の言葉が見えるよう末尾だけ出す
+  const showInterim = (t) => { interimEl.textContent = t.length > 90 ? '…' + t.slice(-90) : t; };
   // 話しながらの方式。標準の音声認識がないブラウザでは高精度にする
   const engine = () => (settings.engine === 'whisper' || !(window.SpeechRecognition || window.webkitSpeechRecognition) ? 'whisper' : 'browser');
   // 方式の表示
@@ -743,7 +765,9 @@
       let lastErr = null;
       for (const cfg of cands) {
         try {
+          const lt = Date.now();
           await loadOne(cfg);
+          diag.log(`モデル準備 ${cfg.label} CPU×${cfg.threads}${cfg.device === 'webgpu' ? '（GPU）' : ''} ${((Date.now() - lt) / 1000).toFixed(1)}秒`);
           whisper.cfg = cfg;
           whisper.ready = true;
           renderMode();
@@ -794,6 +818,10 @@
       const ms = Date.now() - whisper.jobStart;
       whisper.avgMs = whisper.avgMs ? whisper.avgMs * 0.6 + ms * 0.4 : ms;
       noteJobTime(ms, sec);
+      diag.inc('処理の件数');
+      diag.inc('処理した音声(秒)', sec);
+      diag.inc('処理にかかった時間(秒)', ms / 1000);
+      diag.max('待ちの最大(件)', whisper.queued - 1);
       whisper.jobStart = 0;
       whisper.queued--;
       renderBusy();
@@ -942,6 +970,21 @@
   const pulseMeter = (v) => { if (meter && meter.pulse) meter.pulse(v); };
 
   // ---------- 高精度方式のマイク取り込み ----------
+  // 音声専用の流れで、マイクの音を2048個ずつまとめて画面側へ送る
+  const WORKLET_SRC = `class MojiCapture extends AudioWorkletProcessor {
+  constructor() { super(); this.buf = new Float32Array(2048); this.n = 0; }
+  process(inputs) {
+    const ch = inputs[0] && inputs[0][0];
+    if (ch) {
+      for (let i = 0; i < ch.length; i++) {
+        this.buf[this.n++] = ch[i];
+        if (this.n === 2048) { this.port.postMessage(this.buf, [this.buf.buffer]); this.buf = new Float32Array(2048); this.n = 0; }
+      }
+    }
+    return true;
+  }
+}
+registerProcessor('moji-capture', MojiCapture);`;
   const live = {
     ctx: null, stream: null, proc: null, chunks: [], len: 0, voiceLen: 0, silence: 0, noise: 0.005, target: null,
     chunkId: 0, doneUpTo: -1, partialId: -1, partialBusy: false, lastPartial: 0,
@@ -993,7 +1036,7 @@
       // すでに確定した区切りの仮の文字は出さない
       if (id <= live.doneUpTo || state !== 'recording') return;
       const text = cleanText(t).replace(/。$/, '');
-      if (text) { interimEl.textContent = text + ' …'; live.partialId = id; }
+      if (text) { showInterim(text + ' …'); live.partialId = id; diag.inc('灰色の文字(高精度)'); }
     }).catch(() => {}).finally(() => { live.partialBusy = false; });
   };
 
@@ -1008,7 +1051,11 @@
     live.chunks = []; live.len = 0; live.voiceLen = 0; live.silence = 0;
     if (!voiced) { if (live.partialId === cid) clearPartial(); return; }
     const target = live.target, stamp = live.stamp;
+    const ft = Date.now(), fsec = audio.length / 16000;
     transcribeSplit(audio, voiceLevel()).then((t) => {
+      const wait = (Date.now() - ft) / 1000;
+      diag.log(`確定 ${fsec.toFixed(1)}秒分 区切りから${wait.toFixed(1)}秒 ${cleanText(t).length}字`);
+      diag.max('区切りから確定まで最大(秒)', +wait.toFixed(1));
       appendTo(target, t, stamp, cont);
       live.doneUpTo = Math.max(live.doneUpTo, cid);
       if (live.partialId <= cid) clearPartial();
@@ -1048,15 +1095,19 @@
       await resumeOrFail(live.ctx);
       src = live.ctx.createMediaStreamSource(live.stream);
     }
-    const proc = live.ctx.createScriptProcessor(live.ctx.sampleRate <= 16000 ? 2048 : 4096, 1, 1);
     const rate = live.ctx.sampleRate;
-    proc.onaudioprocess = (e) => {
-      const input = e.inputBuffer.getChannelData(0);
+    live.rx = 0; live.rxStart = performance.now(); live.lastRx = live.rxStart;
+    const onPcm = (input) => {
+      // 動作の記録：届いた音の量と、画面の処理が止まって音の受け取りが遅れた回数
+      const now = performance.now();
+      live.rx += input.length;
+      if (now - live.lastRx > 300 + 1000 * input.length / rate) diag.inc('音の受け取りが0.3秒以上遅れた回数');
+      live.lastRx = now;
       const rms = rmsOf(input);
       showLevel(rms);
       const isVoice = rms > voiceLevel();
       if (!isVoice) live.noise = live.noise * 0.95 + rms * 0.05;
-      const pcm = resample(new Float32Array(input), rate);
+      const pcm = resample(input, rate);
       if (!live.len) live.stamp = clockStamp();
       live.chunks.push(pcm);
       live.len += pcm.length;
@@ -1074,14 +1125,39 @@
       // 無音だけが長く続いたら捨てる
       else if (!live.voiceLen && sec >= 5) { live.chunks = []; live.len = 0; live.silence = 0; }
       // 途中の文字を仮に出す。確定待ちがあるとき・区切りが近いときは出さない。
-      // 間隔は2秒か、1回にかかる見込みの2倍の長いほう。1回に4秒以上かかりそうなら出さない（確定の文字が遅れるため）
-      else if (!live.partialBusy && whisper.queued === 0 && live.voiceLen >= 16000
+      // 間隔は1.5秒か、1回にかかる見込みの1.5倍の長いほう。
+      // Whisper は1回に4秒以上かかりそうなら出さない（確定の文字が遅れるため）。
+      // 日本語専用は最後の文（5秒まで）だけを処理して軽いので、遅い端末でも出す
+      else if (!live.partialBusy && whisper.queued === 0 && live.voiceLen >= 16000 * 0.6
         && !(sec >= minSec - 0.5 && sil >= 0.2)) {
-        // 日本語専用は最後の文だけを処理するので、文の長さ（5秒まで）で見込む
         const est = estimateMs(isReazon ? Math.min(sec, 5) : sec);
-        if (est <= 4000 && Date.now() - live.lastPartial > Math.max(2000, est * 2)) runPartial();
+        if ((isReazon || est <= 4000) && Date.now() - live.lastPartial > Math.max(1500, est * 1.5)) runPartial();
       }
     };
+    // 音は音声専用の流れ（AudioWorklet）で受け取る。画面の処理が重くても音を取りこぼさない。
+    // 使えないブラウザでは、これまでの方法（ScriptProcessor）にする
+    let proc = null;
+    try {
+      if (!live.ctx.audioWorklet || typeof AudioWorkletNode === 'undefined') throw new Error('no-worklet');
+      if (!live.ctx.mojiWorklet) {
+        const url = URL.createObjectURL(new Blob([WORKLET_SRC], { type: 'text/javascript' }));
+        try {
+          await Promise.race([
+            live.ctx.audioWorklet.addModule(url),
+            new Promise((_, reject) => setTimeout(() => reject(new Error('worklet-timeout')), 3000)),
+          ]);
+        } finally { URL.revokeObjectURL(url); }
+        live.ctx.mojiWorklet = true;
+      }
+      proc = new AudioWorkletNode(live.ctx, 'moji-capture', { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [1] });
+      proc.port.onmessage = (e) => onPcm(e.data);
+      live.capture = 'AudioWorklet';
+    } catch (e) {
+      proc = live.ctx.createScriptProcessor(rate <= 16000 ? 2048 : 4096, 1, 1);
+      proc.onaudioprocess = (ev) => onPcm(new Float32Array(ev.inputBuffer.getChannelData(0)));
+      live.capture = 'ScriptProcessor';
+    }
+    diag.log(`高精度 録音開始 受け取り方=${live.capture} ${rate}Hz`);
     src.connect(proc);
     proc.connect(live.ctx.destination);
     live.src = src;
@@ -1089,7 +1165,14 @@
   };
 
   const stopLive = () => {
-    if (live.proc) { live.proc.onaudioprocess = null; try { live.proc.disconnect(); live.src.disconnect(); } catch (e) {} }
+    if (live.proc) {
+      live.proc.onaudioprocess = null;
+      if (live.proc.port) live.proc.port.onmessage = null;
+      try { live.proc.disconnect(); live.src.disconnect(); } catch (e) {}
+      // 動作の記録：録音していた時間に対して届いた音の割合（100% 近ければ取りこぼしなし）
+      const el = (performance.now() - live.rxStart) / 1000;
+      if (el > 1 && live.ctx) diag.log(`高精度 録音停止 ${el.toFixed(0)}秒 音の受け取り${(100 * live.rx / (el * live.ctx.sampleRate)).toFixed(1)}%`);
+    }
     if (live.stream) live.stream.getTracks().forEach((t) => t.stop());
     live.proc = null; live.src = null; live.stream = null;
     flushChunk(true);
@@ -1142,6 +1225,17 @@
     interimEl.textContent = '';
   };
 
+  // 標準方式の文字抜け対策に使う
+  let lastFinal = '', lastFinalAt = 0, lastResultAt = 0, recogEndAt = 0;
+  const norm = (s) => s.replace(/[\s、。，．,.？！?!]/g, '');
+  // 途中の文字が「作り直された」か：前が4字以上あり、新しい文字が半分未満に縮み、書き出しも違う
+  // （言い直しの修正は長さがあまり変わらず、書き出しも同じことが多いので区別できる）
+  const isRewrite = (prev, next) => {
+    const a = norm(prev), b = norm(next);
+    if (a.length < 4 || b.length >= a.length * 0.5) return false;
+    return a.slice(0, 2) !== b.slice(0, 2);
+  };
+
   // 端末の音声認識を始める。始められなかったら少し待って試し直す（最初の開始も、切れた後の再開も同じ）
   let recogOn = false;
   const startRecog = () => {
@@ -1187,6 +1281,7 @@
       startMeter();
     }
     state = 'recording';
+    diag.log('録音開始 ' + (engine() === 'whisper' ? '高精度' : '標準'));
     startTimer();
     requestWakeLock();
     render();
@@ -1205,6 +1300,8 @@
   const pauseRec = () => { state = 'paused'; halt(); render(); };
   const endRec = () => {
     if (state === 'recording') halt();
+    diag.log('録音終了');
+    flushPersist();
     state = 'idle';
     render();
     toast('記録を保存しました');
@@ -1223,6 +1320,13 @@
     recog.onstart = () => {
       recogOn = true;
       restartTries = 0;
+      diag.inc('標準 開始の回数');
+      if (recogEndAt) {
+        const gap = Date.now() - recogEndAt;
+        diag.inc('標準 再開までの合計(秒)', gap / 1000);
+        diag.max('標準 再開まで最大(秒)', +(gap / 1000).toFixed(2));
+        recogEndAt = 0;
+      }
       if (state === 'recording') setStatus('<span class="dot"></span>聞き取り中…');
     };
     // iPhone の標準方式では、声を拾った・文字が来たときにメーターを動かす
@@ -1231,16 +1335,40 @@
     recog.onresult = (e) => {
       restartTries = 0;
       pulseMeter(70 + Math.random() * 30);
-      let interim = '';
+      const now = Date.now();
+      let interim = '', gotFinal = false;
+      // 確定した文字は、今回変わった所（resultIndex 以降）だけ足す
       for (let i = e.resultIndex; i < e.results.length; i++) {
         const r = e.results[i];
-        if (r.isFinal) appendTo(current, r[0].transcript);
-        else interim += r[0].transcript;
+        if (!r.isFinal) continue;
+        gotFinal = true;
+        const t = r[0].transcript;
+        // iPhone は同じ確定の文字を2回送ってくることがあるので、続けて同じものは足さない
+        if (norm(t).length >= 4 && norm(t) === lastFinal && now - lastFinalAt < 3000) { diag.inc('標準 重複して届いた確定'); continue; }
+        lastFinal = norm(t); lastFinalAt = now;
+        diag.inc('標準 確定の回数');
+        appendTo(current, t);
       }
-      pendingInterim = interim;
-      interimEl.textContent = interim;
+      // 確定前の文字は、前の方の結果も含めて全部つなぐ（iPhone は前の方を確定しないまま残すことがある）
+      for (let i = 0; i < e.results.length; i++) if (!e.results[i].isFinal) interim += e.results[i][0].transcript;
+      diag.inc('標準 途中の文字が届いた回数');
+      if (gotFinal) pendingInterim = '';
+      // iPhone は確定しないまま、間があくと途中の文字を消して最初から作り直すことがある。
+      // そのときは、消される前の文字を先に確定して残す
+      if (pendingInterim && interim && !gotFinal && now - lastResultAt >= 1000 && isRewrite(pendingInterim, interim)) {
+        diag.log(`標準 作り直しを検出 前の${norm(pendingInterim).length}字を残した`);
+        diag.inc('標準 作り直しから残した回数');
+        appendTo(current, pendingInterim);
+        pendingInterim = '';
+      }
+      // 確定なしで途中の文字が空になったときは、前の文字を消さずに持っておく
+      if (interim || gotFinal) pendingInterim = interim;
+      lastResultAt = now;
+      showInterim(pendingInterim);
     };
     recog.onerror = (e) => {
+      diag.inc('標準 エラー ' + e.error);
+      diag.log('標準 エラー ' + e.error);
       if (e.error === 'not-allowed' || e.error === 'service-not-allowed') {
         state = 'idle';
         stopTimer();
@@ -1255,6 +1383,10 @@
     // 端末の音声認識は、区切りや無音で勝手に止まる。録音中なら、確定前の文字を残してすぐ再開する
     recog.onend = () => {
       recogOn = false;
+      recogEndAt = Date.now();
+      diag.inc('標準 切れた回数');
+      if (pendingInterim) diag.inc('標準 切れたときに確定前の文字を残した回数');
+      diag.log(`標準 切れた${pendingInterim ? `（確定前の${norm(pendingInterim).length}字を残す）` : ''}`);
       commitInterim();
       if (state !== 'recording') return;
       setStatus('<span class="dot"></span>再開中…');
@@ -1394,6 +1526,24 @@
   };
 
   // ---------- その他（新しい記録・消す） ----------
+  // 動作の記録をまとめてコピーする（話した内容は入っていない）
+  $('diagBtn').onclick = async () => {
+    const os = (UA.match(/(iPhone|iPad|Android)[^;)]*(;[^;)]*)?/) || [IS_MOBILE ? 'スマホ' : 'PC'])[0];
+    const browser = (UA.match(/(Version\/[\d.]+.*Safari|CriOS\/[\d.]+|FxiOS\/[\d.]+|Chrome\/[\d.]+|Firefox\/[\d.]+)/) || [''])[0];
+    const c = whisper.cfg;
+    const nums = Object.keys(diag.n).map((k) => `${k}: ${Math.round(diag.n[k] * 100) / 100}`);
+    const out = [
+      '【文字おこし 動作の記録】' + fmtDate(Date.now()),
+      `端末: ${os} ${browser}`,
+      `方式: ${engine() === 'whisper' ? '高精度' : '標準'} / モデル: ${c ? `${c.label} CPU×${c.threads}${c.device === 'webgpu' ? ' GPU' : ''}` : '未読み込み'}`,
+      `複数CPU: ${window.crossOriginIsolated ? '使える' : '使えない'}（端末のCPU数 ${navigator.hardwareConcurrency || '不明'}）/ 1件の見込み ${whisper.msPerSec ? (whisper.msPerSec / 1000).toFixed(2) + '秒/音声1秒' : '-'}`,
+      '― 数 ―', ...nums,
+      '― 流れ ―', ...diag.lines,
+    ].join('\n');
+    $('moreDlg').close();
+    try { await navigator.clipboard.writeText(out); toast('動作の記録をコピーしました。会話に貼ってください', 3500); }
+    catch (e) { toast('コピーできませんでした'); }
+  };
   $('moreBtn').onclick = () => $('moreDlg').showModal();
   $('moreClose').onclick = () => $('moreDlg').close();
   $('newBtn').onclick = () => {
