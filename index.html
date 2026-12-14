@@ -996,7 +996,9 @@
       const minSec = isReazon ? 6 : whisper.avgMs > 6000 ? 20 : 8;
       // ReazonSpeech は長さに比例して時間がかかるので、短めに区切って確定を早める
       const maxSec = isReazon ? 10 : 28;
-      if ((sec >= minSec && sil >= 0.6) || sec >= maxSec) flushChunk();
+      // 1.5秒以上だまって、処理の待ちもないときは、たまった量にかかわらずすぐ区切る（話し終わりの文字を早く出す）
+      if ((sec >= minSec && sil >= 0.6) || sec >= maxSec
+        || (sil >= 1.5 && live.voiceLen > 0 && whisper.queued === 0 && !live.partialBusy)) flushChunk();
       // 無音だけが長く続いたら捨てる
       else if (!live.voiceLen && sec >= 5) { live.chunks = []; live.len = 0; live.silence = 0; }
       // 途中の文字を仮に出す。確定待ちがあるとき・区切りが近いときは出さない。
