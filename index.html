@@ -841,6 +841,8 @@
   // 間のあいた複数の文を1回で処理すると、一部の文を出さないことがあるため、
   // 0.2秒以上の無音で文に分けてから、1つずつ文字にしてつなげる（早口や間の短い交代でも抜けにくくなる）
   const GAP_SPLIT = 0.2;
+  // 0.1秒以上の短い間でも、前（1.2秒以上）と後（0.8秒以上）がどちらも長い発話なら区切る
+  const GAP_SHORT = 0.1, SIDE_L = 1.2, SIDE_R = 0.8;
   // 音声の静かな部分の大きさから、声とみなす大きさを決める
   const noiseThreshold = (audio) => {
     const F = 320, rs = [];
@@ -852,18 +854,29 @@
   // 文に分ける。返すのは [{ audio, gap }]（gap はその文の後の無音の秒数）
   const splitUtterances = (audio, thr) => {
     const F = 320, minGap = Math.round(GAP_SPLIT * 16000 / F), keep = 0.2 * 16000;
+    const shortGap = Math.round(GAP_SHORT * 16000 / F), sideL = SIDE_L * 16000 / F, sideR = SIDE_R * 16000 / F;
     const voiced = [];
     for (let s = 0; s + F <= audio.length; s += F) voiced.push(rmsOf(audio, s, s + F) > thr);
-    // 声の続く範囲（フレーム番号）を集める。短い無音はつなげる
-    const runs = [];
+    // 声の続く範囲（フレーム番号）を、短い無音（0.1秒）で細かく集める
+    const fine = [];
     let start = -1, lastV = -1;
     for (let i = 0; i < voiced.length; i++) {
       if (!voiced[i]) continue;
       if (start < 0) start = i;
-      else if (i - lastV - 1 >= minGap) { runs.push([start, lastV]); start = i; }
+      else if (i - lastV - 1 >= shortGap) { fine.push([start, lastV]); start = i; }
       lastV = i;
     }
-    if (start >= 0) runs.push([start, lastV]);
+    if (start >= 0) fine.push([start, lastV]);
+    // 0.2秒以上の無音では必ず区切る。0.1〜0.2秒の無音は、前後がどちらも長い発話のときだけ区切る
+    // （話者の交代が速いと文の間が短く、2文まとめて処理すると片方が抜けるため。短い言葉は細かく切ると誤りが増える）
+    const runs = [];
+    for (const r of fine) {
+      const cur = runs[runs.length - 1];
+      if (!cur) { runs.push(r.slice()); continue; }
+      const gap = r[0] - cur[1] - 1;
+      if (gap >= minGap || (cur[1] - cur[0] + 1 >= sideL && r[1] - r[0] + 1 >= sideR)) runs.push(r.slice());
+      else cur[1] = r[1];
+    }
     if (runs.length <= 1) return [{ audio, gap: 0 }];
     return runs.map(([a, b], k) => {
       const s = Math.max(0, a * F - keep);
@@ -990,7 +1003,7 @@ registerProcessor('moji-capture', MojiCapture);`;
     chunkId: 0, doneUpTo: -1, partialId: -1, partialBusy: false, lastPartial: 0,
   };
   const clearPartial = () => { interimEl.textContent = ''; live.partialId = -1; };
-  const voiceLevel = () => Math.max(live.noise * 2.5, 0.004);
+  const voiceLevel = () => live.thr || Math.max(live.noise * 2.5, 0.004);
 
   const joinChunks = () => {
     const audio = new Float32Array(live.len);
@@ -1097,6 +1110,7 @@ registerProcessor('moji-capture', MojiCapture);`;
     }
     const rate = live.ctx.sampleRate;
     live.rx = 0; live.rxStart = performance.now(); live.lastRx = live.rxStart;
+    live.frames = []; live.thr = 0; live.thrAt = 0;
     const onPcm = (input) => {
       // 動作の記録：届いた音の量と、画面の処理が止まって音の受け取りが遅れた回数
       const now = performance.now();
@@ -1108,6 +1122,15 @@ registerProcessor('moji-capture', MojiCapture);`;
       const isVoice = rms > voiceLevel();
       if (!isVoice) live.noise = live.noise * 0.95 + rms * 0.05;
       const pcm = resample(input, rate);
+      // 雑音の大きさを、直近15秒の 20ms ごとの音量の下位10%から決める（ファイルのときと同じ考え方）。
+      // BGM のように音が途切れない場所でも、話の切れ目を見つけられるようにする
+      for (let s = 0; s + 320 <= pcm.length; s += 320) live.frames.push(rmsOf(pcm, s, s + 320));
+      if (live.frames.length > 750) live.frames.splice(0, live.frames.length - 750);
+      if (live.frames.length >= 100 && now - live.thrAt > 500) {
+        const sorted = live.frames.slice().sort((a, b) => a - b);
+        live.thr = Math.max(0.004, sorted[Math.floor(sorted.length * 0.1)] * 2.5);
+        live.thrAt = now;
+      }
       if (!live.len) live.stamp = clockStamp();
       live.chunks.push(pcm);
       live.len += pcm.length;
