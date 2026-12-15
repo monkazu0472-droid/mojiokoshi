@@ -1177,6 +1177,13 @@ registerProcessor('moji-capture', MojiCapture);`;
     live.proc = null; live.src = null; live.stream = null;
     flushChunk(true);
     showLevel(0);
+    // マイクの準備を閉じる（開いたままだと標準の音声認識とマイクを取り合う）。次に押したときに作り直す
+    closeLiveCtx();
+  };
+  const closeLiveCtx = () => {
+    if (!live.ctx) return;
+    try { live.ctx.close(); } catch (e) {}
+    live.ctx = null;
   };
 
   // ---------- 録音（端末の標準の音声認識） ----------
@@ -1227,6 +1234,7 @@ registerProcessor('moji-capture', MojiCapture);`;
 
   // 標準方式の文字抜け対策に使う
   let lastFinal = '', lastFinalAt = 0, lastResultAt = 0, recogEndAt = 0;
+  let recogStarted = false, recogHeard = false, recogWatch = 0, lastErrToast = 0;
   const norm = (s) => s.replace(/[\s、。，．,.？！?!]/g, '');
   // 途中の文字が「作り直された」か：前が4字以上あり、新しい文字が半分未満に縮み、書き出しも違う
   // （言い直しの修正は長さがあまり変わらず、書き出しも同じことが多いので区別できる）
@@ -1278,6 +1286,8 @@ registerProcessor('moji-capture', MojiCapture);`;
       renderMode();
     } else {
       restartTries = 0;
+      // 高精度で使ったマイクの準備が残っていると、標準の音声認識とマイクを取り合うので閉じる
+      closeLiveCtx();
       startMeter();
     }
     state = 'recording';
@@ -1285,7 +1295,19 @@ registerProcessor('moji-capture', MojiCapture);`;
     startTimer();
     requestWakeLock();
     render();
-    if (engine() !== 'whisper') startRecog();
+    if (engine() !== 'whisper') {
+      recogStarted = false;
+      recogHeard = false;
+      startRecog();
+      // 3秒たっても音声認識が始まらなければ、画面で知らせる
+      clearTimeout(recogWatch);
+      recogWatch = setTimeout(() => {
+        if (state === 'recording' && engine() !== 'whisper' && !recogStarted) {
+          diag.log('標準 3秒たっても始まらない');
+          setStatus('音声認識が始まりません。一時停止してもう一度押すか、設定で高精度に切り替えてください');
+        }
+      }, 3000);
+    }
   };
   const halt = () => {
     if (engine() === 'whisper') stopLive();
@@ -1319,6 +1341,7 @@ registerProcessor('moji-capture', MojiCapture);`;
 
     recog.onstart = () => {
       recogOn = true;
+      recogStarted = true;
       restartTries = 0;
       diag.inc('標準 開始の回数');
       if (recogEndAt) {
@@ -1336,22 +1359,38 @@ registerProcessor('moji-capture', MojiCapture);`;
       restartTries = 0;
       pulseMeter(70 + Math.random() * 30);
       const now = Date.now();
-      let interim = '', gotFinal = false;
+      let interim = '', gotFinal = false, finals = [];
+      if (!recogHeard) { recogHeard = true; diag.log('標準 最初の文字が届いた'); }
       // 確定した文字は、今回変わった所（resultIndex 以降）だけ足す
       for (let i = e.resultIndex; i < e.results.length; i++) {
         const r = e.results[i];
         if (!r.isFinal) continue;
         gotFinal = true;
-        const t = r[0].transcript;
+        const t = (r[0] && r[0].transcript) || '';
         // iPhone は同じ確定の文字を2回送ってくることがあるので、続けて同じものは足さない
         if (norm(t).length >= 4 && norm(t) === lastFinal && now - lastFinalAt < 3000) { diag.inc('標準 重複して届いた確定'); continue; }
-        lastFinal = norm(t); lastFinalAt = now;
+        if (norm(t)) { lastFinal = norm(t); lastFinalAt = now; }
         diag.inc('標準 確定の回数');
-        appendTo(current, t);
+        finals.push(t);
       }
       // 確定前の文字は、前の方の結果も含めて全部つなぐ（iPhone は前の方を確定しないまま残すことがある）
-      for (let i = 0; i < e.results.length; i++) if (!e.results[i].isFinal) interim += e.results[i][0].transcript;
+      for (let i = 0; i < e.results.length; i++) {
+        const r = e.results[i];
+        if (!r.isFinal && r[0]) interim += r[0].transcript;
+      }
       diag.inc('標準 途中の文字が届いた回数');
+      // iPhone は確定の合図を、中身が空や一部だけで送ってくることがある。
+      // 確定と途中の文字を合わせても、灰色だった文字の半分に満たないときは、灰色だった文字を捨てずに残す
+      if (gotFinal && pendingInterim) {
+        const p = norm(pendingInterim), f = norm(finals.join(''));
+        if (norm(finals.join('') + interim).length < p.length * 0.5) {
+          diag.log(`標準 確定が空・短い（${f.length}字）ので灰色の${p.length}字を残した`);
+          diag.inc('標準 確定が空・短いので灰色の文字を残した回数');
+          if (!f || p.includes(f)) finals = [pendingInterim];
+          else finals.unshift(pendingInterim);
+        }
+      }
+      finals.forEach((t) => appendTo(current, t));
       if (gotFinal) pendingInterim = '';
       // iPhone は確定しないまま、間があくと途中の文字を消して最初から作り直すことがある。
       // そのときは、消される前の文字を先に確定して残す
@@ -1378,6 +1417,12 @@ registerProcessor('moji-capture', MojiCapture);`;
         toast('マイクの使用が許可されていません。設定でマイクを許可してください', 4000);
       } else if (e.error === 'network') {
         setStatus('通信が切れました。再開を試みています…');
+      } else if (e.error !== 'no-speech' && e.error !== 'aborted' && Date.now() - lastErrToast > 10000) {
+        // 理由が分かるよう画面に出す（同じ知らせが続かないよう10秒あける）
+        lastErrToast = Date.now();
+        toast(e.error === 'audio-capture'
+          ? 'マイクの音が取れません。ほかのアプリがマイクを使っていないか確かめるか、設定で高精度に切り替えてください'
+          : `音声認識が止まりました（${e.error}）。続くときは設定で高精度に切り替えてください`, 5000);
       }
     };
     // 端末の音声認識は、区切りや無音で勝手に止まる。録音中なら、確定前の文字を残してすぐ再開する
