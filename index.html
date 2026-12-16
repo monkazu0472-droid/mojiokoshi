@@ -34,7 +34,6 @@
     --main: #1f3a5f;
     --accent: #c0392b;
     --bg: #f4f5f7;
-    --card: #ffffff;
     --line: #d5d9e0;
     --text: #222;
     --sub: #666;
@@ -57,98 +56,42 @@
     overflow: hidden;
   }
   .topbar { flex: 0 0 auto; background: var(--main); padding-top: env(safe-area-inset-top); }
-  header {
-    color: #fff;
-    padding: 10px 12px;
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    max-width: 760px;
-    margin: 0 auto;
-  }
+  header { color: #fff; padding: 10px 12px; display: flex; align-items: center; gap: 8px; max-width: 760px; margin: 0 auto; }
   header h1 { font-size: 18px; margin: 0; font-weight: 600; flex: 1; }
-  header button {
-    background: transparent;
-    color: #fff;
-    border: 1px solid rgba(255,255,255,.6);
-    border-radius: 6px;
-    padding: 6px 12px;
-    font-size: 15px;
-  }
+  header button { background: transparent; color: #fff; border: 1px solid rgba(255,255,255,.6); border-radius: 6px; padding: 6px 12px; font-size: 15px; }
   main {
-    flex: 1 1 auto;
-    min-height: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    width: 100%;
-    max-width: 760px;
-    margin: 0 auto;
+    flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; gap: 8px;
+    width: 100%; max-width: 760px; margin: 0 auto;
     padding: 10px 12px calc(10px + env(safe-area-inset-bottom));
   }
-  #title {
-    width: 100%; font-size: 16px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px;
-    font-weight: 600; background: #fff;
-  }
+  #title { width: 100%; font-size: 16px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; font-weight: 600; background: #fff; }
   .rec-buttons { display: flex; gap: 8px; }
-  .rec-buttons button {
-    flex: 1;
-    min-height: 64px;
-    font-size: 21px;
-    font-weight: 700;
-    border: none;
-    border-radius: 12px;
-    color: #fff;
-  }
+  .rec-buttons button { flex: 1; min-height: 64px; font-size: 21px; font-weight: 700; border: none; border-radius: 12px; color: #fff; }
   #recBtn { background: var(--main); }
-  #recBtn.recording { background: #7f8c8d; }
-  #stopBtn { background: var(--accent); flex: 0 0 34%; }
+  #stopBtn { background: var(--accent); }
   .rec-info { display: flex; justify-content: space-between; align-items: center; font-size: 14px; color: var(--sub); gap: 8px; }
   #timer { font-variant-numeric: tabular-nums; font-size: 18px; color: var(--text); font-weight: 600; }
-  .dot {
-    display: inline-block; width: 10px; height: 10px; border-radius: 50%;
-    background: var(--accent); margin-right: 6px; animation: blink 1s infinite;
-  }
+  .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: var(--accent); margin-right: 6px; animation: blink 1s infinite; }
   @keyframes blink { 50% { opacity: .2; } }
   .actions { display: flex; gap: 8px; }
-  .actions button {
-    flex: 1; min-height: 46px; font-size: 16px; font-weight: 600;
-    border: 1px solid var(--line); background: #fff; border-radius: 10px; color: var(--text);
-  }
+  .actions button { flex: 1; min-height: 46px; font-size: 16px; font-weight: 600; border: 1px solid var(--line); background: #fff; border-radius: 10px; color: var(--text); }
   .textwrap { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
   textarea#text {
-    flex: 1 1 auto;
-    min-height: 120px;
-    width: 100%;
-    font-size: var(--fs);
-    line-height: 1.75;
-    padding: 10px;
-    border: 1px solid var(--line);
-    border-radius: 10px;
-    resize: none;
-    font-family: inherit;
-    background: #fff;
+    flex: 1 1 auto; min-height: 120px; width: 100%; font-size: var(--fs); line-height: 1.75; padding: 10px;
+    border: 1px solid var(--line); border-radius: 10px; resize: none; font-family: inherit; background: #fff;
   }
-  #interim { color: #888; font-size: 16px; line-height: 1.6; min-height: 1.6em; margin-top: 4px; overflow-wrap: anywhere; }
+  /* 下書き（話しながら出す仮の文字）。清書ができたら消える */
+  #draft { color: #888; font-size: 16px; line-height: 1.6; max-height: 7.5em; overflow-y: auto; margin-top: 4px; overflow-wrap: anywhere; }
+  #draft:empty { display: none; }
   .meter { height: 6px; background: #e6e9ee; border-radius: 3px; overflow: hidden; }
   #meterBar { height: 100%; width: 0; background: #27ae60; transition: width .08s linear; }
-  #resumeBtn { width: 100%; margin: 8px 0 0; padding: 14px; font-size: 17px; font-weight: 700; color: #fff; background: #d35400; border: none; border-radius: 12px; }
-  #meterBar.pseudo { background: #3b82f6; transition: width .1s linear; }
   #mode { font-size: 12px; margin-left: auto; }
   .count { font-size: 12px; color: var(--sub); text-align: right; }
   .notice { background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: 10px; font-size: 14px; color: var(--sub); }
   .bar { height: 8px; background: #e6e9ee; border-radius: 4px; overflow: hidden; margin-top: 6px; }
   .bar > div { height: 100%; width: 0; background: var(--main); }
   .row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
-  .row button {
-    flex: 1 1 22%;
-    min-height: 46px;
-    font-size: 16px;
-    border: 1px solid var(--line);
-    background: #fff;
-    border-radius: 10px;
-    color: var(--text);
-  }
+  .row button { flex: 1 1 22%; min-height: 46px; font-size: 16px; border: 1px solid var(--line); background: #fff; border-radius: 10px; color: var(--text); }
   .primary, .btn-primary { background: var(--main) !important; color: #fff !important; border-color: var(--main) !important; }
   .btn-danger { color: var(--accent) !important; }
   .menu button { display: block; width: 100%; min-height: 54px; margin-bottom: 8px; font-size: 17px; text-align: left; padding: 0 16px;
@@ -156,23 +99,13 @@
   button:disabled { opacity: .45; }
   .hidden { display: none !important; }
   .warn { background: #fff4e5; border: 1px solid #f0c36d; border-radius: 10px; padding: 10px; font-size: 14px; }
-  dialog {
-    border: none; border-radius: 12px; padding: 16px; width: min(94vw, 560px);
-    max-height: 80vh; max-height: calc(100dvh - 32px); overflow-y: auto;
-  }
+  dialog { border: none; border-radius: 12px; padding: 16px; width: min(94vw, 560px); max-height: 80vh; max-height: calc(100dvh - 32px); overflow-y: auto; }
   dialog::backdrop { background: rgba(0,0,0,.4); }
   dialog h2 { font-size: 17px; margin: 0 0 10px; }
   dialog h3 { font-size: 15px; margin: 16px 0 4px; color: var(--main); }
   dialog label { display: block; font-size: 14px; margin-top: 12px; color: var(--sub); }
-  dialog input[type=text], dialog input[type=search], dialog textarea, dialog select {
-    width: 100%; padding: 10px; font-size: 16px; border: 1px solid var(--line); border-radius: 8px; margin-top: 4px; background: #fff;
-  }
-  dialog textarea { min-height: 120px; font-size: 15px; font-family: inherit; }
-  .dlg-actions {
-    position: sticky; bottom: -16px; z-index: 1;
-    background: #fff; border-top: 1px solid var(--line);
-    margin: 12px -16px -16px; padding: 10px 16px 16px;
-  }
+  dialog input[type=search], dialog select { width: 100%; padding: 10px; font-size: 16px; border: 1px solid var(--line); border-radius: 8px; margin-top: 4px; background: #fff; }
+  .dlg-actions { position: sticky; bottom: -16px; z-index: 1; background: #fff; border-top: 1px solid var(--line); margin: 12px -16px -16px; padding: 10px 16px 16px; }
   .check { display: flex !important; align-items: center; gap: 8px; color: var(--text) !important; font-size: 15px !important; }
   .check input { width: 22px; height: 22px; }
   .seg { display: flex; gap: 6px; margin-top: 4px; }
@@ -190,8 +123,7 @@
   #toast {
     position: fixed; left: 50%; bottom: calc(24px + env(safe-area-inset-bottom)); transform: translateX(-50%);
     background: rgba(0,0,0,.8); color: #fff; padding: 8px 16px; border-radius: 20px;
-    font-size: 14px; opacity: 0; transition: opacity .3s; pointer-events: none; z-index: 100;
-    max-width: 90vw; text-align: center;
+    font-size: 14px; opacity: 0; transition: opacity .3s; pointer-events: none; z-index: 100; max-width: 90vw; text-align: center;
   }
   #toast.show { opacity: 1; }
 </style>
@@ -208,7 +140,7 @@
 
 <main>
   <div id="unsupported" class="warn hidden">
-    このブラウザは音声認識に対応していません。iPhone は Safari、Android は Chrome で開いてください。
+    このブラウザではマイクを使えません。iPhone は Safari、PC は Chrome か Edge で開いてください。
   </div>
 
   <input type="text" id="title" placeholder="題名">
@@ -217,12 +149,11 @@
     <button id="stopBtn" type="button" class="hidden">■ 終了</button>
   </div>
   <div class="rec-info">
-    <span id="status">ボタンを押して話してください</span>
+    <span id="status"></span>
     <span id="mode"></span>
     <span id="timer">00:00</span>
   </div>
   <div class="meter"><div id="meterBar"></div></div>
-  <button id="resumeBtn" type="button" class="hidden">文字が出ないときは、ここをタップして続ける</button>
 
   <nav class="actions">
     <button type="button" id="copyBtn">コピー</button>
@@ -232,19 +163,22 @@
   </nav>
 
   <div id="loadBox" class="notice hidden">
-    <span id="loadText">モデルを読み込み中…</span>
+    <span id="loadText"></span>
     <div class="bar"><div id="loadBar"></div></div>
-    <div class="row"><button type="button" id="loadCancel">やめる</button></div>
   </div>
-  <div id="fileBox" class="notice hidden">
-    <span id="fileText"></span>
-    <div class="bar"><div id="fileBar"></div></div>
-    <div class="row"><button type="button" id="fileCancel">やめる</button></div>
+  <div id="workBox" class="notice hidden">
+    <span id="workText"></span>
+    <div class="bar"><div id="workBar"></div></div>
+    <div class="row"><button type="button" id="workCancel">清書をやめる</button></div>
+  </div>
+  <div id="resumeBox" class="warn hidden">
+    <span id="resumeText"></span>
+    <div class="row"><button type="button" id="resumeBtn" class="primary">続きを文字にする</button></div>
   </div>
 
   <div class="textwrap">
-    <textarea id="text" placeholder="録音を始めると、ここに文字が入ります。手で直すこともできます。"></textarea>
-    <div id="interim"></div>
+    <textarea id="text" placeholder="録音を始めると、話しながら灰色の下書きが出ます。終了すると録音全体を清書して、ここに入ります。手で直すこともできます。"></textarea>
+    <div id="draft"></div>
     <div class="count" id="count">0 文字</div>
   </div>
   <input type="file" id="fileInput" accept="audio/*,video/*,.m4a,.mp3,.wav,.aac,.mp4" class="hidden">
@@ -259,7 +193,7 @@
     <button type="button" id="deleteBtn" class="btn-danger">この記録を消す</button>
     <button type="button" id="diagBtn">動作の記録をコピー（不具合の調査用）</button>
   </div>
-  <p class="note">音声ファイル：ボイスメモなどで録った音声を、端末の中で文字にします。初回だけモデルを読み込みます（スマホ 約160MB・GPU のある PC 約570MB）。音声は外に送りません。</p>
+  <p class="note">録音も文字も端末の中だけで扱い、外には送りません。初回だけモデルを読み込みます（スマホ 約160MB・GPU のある PC 約730MB）。録音は1時間で約115MB 使います（記録を消すと録音も消えます）。</p>
   <div class="row dlg-actions">
     <button type="button" id="moreClose">閉じる</button>
   </div>
@@ -277,29 +211,11 @@
 <dialog id="settings">
   <h2>設定</h2>
 
-  <h3>話しながらの方式</h3>
-  <div class="seg" id="engineSeg">
-    <button type="button" data-v="browser">標準</button>
-    <button type="button" data-v="whisper">高精度</button>
-  </div>
-  <p class="note">標準：端末の音声認識。すぐ文字になる。<br>
-    高精度：下で選んだモデルを端末の中で動かす。数秒遅れて文字になる。初回だけモデルを読み込む。音声は外に送らない。</p>
-
   <h3>文字の整え</h3>
   <label class="check"><input type="checkbox" id="optPunct"> 句読点を自動で付ける</label>
   <label class="check"><input type="checkbox" id="optFiller"> つなぎ言葉（えー・あのー など）を消す</label>
-  <label class="check"><input type="checkbox" id="optTime"> 行の先頭に時刻を付ける</label>
-  <label>置き換え辞書（1行に1つ「まちがい→ただしい」）
-    <textarea id="dict" placeholder="かいぎ室→会議室&#10;山田たろう→山田太郎"></textarea>
-  </label>
-  <p class="note">これから認識する文字に使います。すでにある文字は変わりません。</p>
-
-  <h3>専門用語・録音（高精度のとき）</h3>
-  <label class="check"><input type="checkbox" id="optCivil"> 土木の用語を優先して聞き取る</label>
-  <label>よく出る言葉（人名・地名・工事名など。空白か改行で区切る）
-    <textarea id="hotwords" placeholder="山田建設&#10;第二工区"></textarea>
-  </label>
-  <label class="check"><input type="checkbox" id="optKeepAudio"> 録音も端末に残す（「その他」から WAV で書き出し、PC の Whisper 大で清書できる。1時間で約115MB）</label>
+  <label class="check"><input type="checkbox" id="optTime"> 区切りごとに録音の経過時間を付ける</label>
+  <p class="note">これから清書する文字に使います。すでにある文字は変わりません。</p>
 
   <h3>表示</h3>
   <label>文字の大きさ
@@ -310,16 +226,15 @@
     </div>
   </label>
 
-  <h3>高精度と音声ファイルで使うモデル</h3>
-  <label>使うモデル
+  <h3>清書に使うモデル</h3>
+  <label>
     <select id="modelSel">
       <option value="auto">自動（GPU のある PC は Whisper 大、それ以外は日本語専用）</option>
-      <option value="reazon">日本語専用 ReazonSpeech（約160MB・スマホ向け）</option>
-      <option value="large">Whisper 大（約570MB・GPU のある PC 向け）</option>
-      <option value="small">Whisper 小（約250MB）</option>
-      <option value="base">Whisper 最小（約80MB・精度は落ちる）</option>
+      <option value="reazon">日本語専用 ReazonSpeech（約160MB）</option>
+      <option value="large">Whisper 大（約570MB・GPU のある PC だけ）</option>
     </select>
   </label>
+  <p class="note">話しながらの下書きは、いつも日本語専用で出します。</p>
 
   <div class="row dlg-actions">
     <button type="button" id="settingsCancel">閉じる</button>
@@ -331,10 +246,15 @@
 
 <script>
 (() => {
+  // 仕組み：録音を端末に確実に残し（5秒ごと）、話しながらは日本語専用モデルで灰色の下書きを出す。
+  // 清書は保存した録音を前から順に、正確なモデル（GPU のある PC は Whisper 大、それ以外は日本語専用の候補4つ）で文字にする。
+  // 清書は録音中も裏で進め、終了したら残りを片付ける。清書ができた所の下書きは消す
   const $ = (id) => document.getElementById(id);
   const UA = navigator.userAgent;
   const IS_IOS = /iPhone|iPad|iPod/.test(UA) || (/Macintosh/.test(UA) && navigator.maxTouchPoints > 1);
   const IS_MOBILE = IS_IOS || /Android/i.test(UA);
+  const SR = 16000;
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
   // ---------- 動作の記録（原因を調べるため。話した内容は入れず、文字数と時間だけ残す） ----------
   const diag = {
@@ -346,7 +266,6 @@
     inc(k, v = 1) { this.n[k] = (this.n[k] || 0) + v; },
     max(k, v) { if (!(this.n[k] >= v)) this.n[k] = v; },
   };
-  // 画面の裏で起きたエラーを、動作の記録に残して画面にも出す（10秒に1回まで）
   let lastErrShown = 0;
   const showErr = (msg) => {
     diag.log('エラー ' + msg);
@@ -357,32 +276,28 @@
   };
   window.addEventListener('error', (e) => showErr(String(e.message || e.error || 'error') + (e.lineno ? '（' + e.lineno + '行）' : '')));
   window.addEventListener('unhandledrejection', (e) => showErr(String((e.reason && (e.reason.message || e.reason)) || 'unknown')));
-  const K = {
-    records: 'mojiokoshi.records',
-    current: 'mojiokoshi.currentId',
-    settings: 'mojiokoshi.settings',
-  };
 
-  // 前の版で使っていて、いまは使わない保存データを片付ける
+  const K = { records: 'mojiokoshi.records', current: 'mojiokoshi.currentId', settings: 'mojiokoshi.settings' };
   ['mojiokoshi.raw', 'mojiokoshi.fixed', 'mojiokoshi.terms', 'mojiokoshi.timeOpt',
    'mojiokoshi.apiKey', 'mojiokoshi.model'].forEach((k) => localStorage.removeItem(k));
 
   // ---------- 設定 ----------
-  const DEFAULT_SETTINGS = {
-    engine: 'browser', model: 'auto', punct: true, filler: true, time: false, fs: '18px', dict: '',
-    // 日本語専用の探し方：beam（候補の数。1 は貪欲法）、civil（土木の用語を後押し）、hotwords（自分で足す言葉）、hotScore（加点）
-    // keepAudio（高精度のとき録音も端末に残す）
-    // civil は普段の会話で土木の言葉に寄せて誤ることがあるので、既定はオフ（土木の会議のときに設定でオンにする）
-    beam: 0, civil: false, hotwords: '', hotScore: 3, keepAudio: true,
-  };
+  const DEFAULT_SETTINGS = { model: 'auto', punct: true, filler: true, time: false, fs: '18px' };
   let settings = { ...DEFAULT_SETTINGS, ...JSON.parse(localStorage.getItem(K.settings) || '{}') };
-  // 前の版で既定オンのまま保存された土木用語の後押しを、一度だけオフにする
-  if (!settings.civilV) { settings.civil = false; settings.civilV = 2; localStorage.setItem(K.settings, JSON.stringify(settings)); }
+  if (!['auto', 'reazon', 'large'].includes(settings.model)) settings.model = 'auto';
   const applyFont = () => document.documentElement.style.setProperty('--fs', settings.fs);
   applyFont();
 
   // ---------- 記録 ----------
+  // 記録：id, title, created, updated, text, duration（秒）,
+  // audioSeq（保存した録音の区切りの数）, audioLen（録音の長さ・サンプル数）, doneLen（清書が済んだ所まで・サンプル数）, recording（録音中だった）
   let records = JSON.parse(localStorage.getItem(K.records) || '[]');
+  records.forEach((r) => {
+    // 前の版の記録：すでにある文字は、録音を文字にし終えたものとみる
+    if (r.audioLen == null) r.audioLen = Math.round((r.audioSec || 0) * SR);
+    if (r.doneLen == null) r.doneLen = r.audioLen;
+    r.audioSeq = r.audioSeq || 0;
+  });
   const persist = () => localStorage.setItem(K.records, JSON.stringify(records));
 
   const pad = (n) => String(n).padStart(2, '0');
@@ -391,35 +306,36 @@
     return `${d.getFullYear()}/${pad(d.getMonth() + 1)}/${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
   };
   const fmtDur = (sec) => {
-    sec = Math.floor(sec);
+    sec = Math.max(0, Math.floor(sec));
     const h = Math.floor(sec / 3600), m = Math.floor(sec % 3600 / 60), s = sec % 60;
     return h ? `${h}:${pad(m)}:${pad(s)}` : `${pad(m)}:${pad(s)}`;
   };
-
   const newRecord = (title) => {
     const now = Date.now();
-    const r = { id: String(now), title: title || '記録 ' + fmtDate(now), created: now, updated: now, text: '', duration: 0 };
+    const r = { id: String(now), title: title || '記録 ' + fmtDate(now), created: now, updated: now, text: '', duration: 0, audioSeq: 0, audioLen: 0, doneLen: 0 };
     records.unshift(r);
     persist();
     return r;
   };
+  const isEmpty = (r) => !r.text.trim() && !r.audioLen;
 
   let current = records.find((r) => r.id === localStorage.getItem(K.current)) || records[0] || newRecord();
 
-  const textEl = $('text'), titleEl = $('title');
+  const textEl = $('text'), titleEl = $('title'), draftEl = $('draft'), statusEl = $('status');
   const updateCount = () => { $('count').textContent = textEl.value.length + ' 文字'; };
   const scrollToEnd = () => { textEl.scrollTop = textEl.scrollHeight; };
   const showCurrent = () => {
     localStorage.setItem(K.current, current.id);
     textEl.value = current.text;
     titleEl.value = current.title;
-    $('timer').textContent = fmtDur(current.duration);
     updateCount();
     scrollToEnd();
+    renderDraft();
+    render();
   };
   // 文字が増えるたびに全部の記録を書き直すと重いので、1秒ごとにまとめて保存する
   let persistTimer = 0;
-  const flushPersist = () => { if (persistTimer) { clearTimeout(persistTimer); persistTimer = 0; persist(); } };
+  const flushPersist = () => { if (persistTimer) { clearTimeout(persistTimer); persistTimer = 0; } persist(); };
   const touch = (r) => {
     r.updated = Date.now();
     if (!persistTimer) persistTimer = setTimeout(() => { persistTimer = 0; persist(); }, 1000);
@@ -438,55 +354,45 @@
     toast.timer = setTimeout(() => t.classList.remove('show'), ms);
   };
 
-  // ---------- 認識した文字の整え ----------
+  // ---------- 文字の整え ----------
   const FILLER = /(ええっと|えーっと|えーと|ええと|えっと|えー+|あー+|あのー+|あの〜+|そのー+|うーん+|うー+ん|んー+|まあー+)[、。\s]*/g;
   const FILLER_HEAD = /^(あの|その|まあ|なんか)(\s+|、)/;
-  // 音声認識のモデルが無音のときに作りがちな決まり文句
+  // モデルが無音のときに作りがちな決まり文句
   const HALLUCINATION = /^(ご視聴ありがとうございました|ご視聴ありがとうございます|チャンネル登録(よろしくお願いします|お願いします)?|高評価|字幕|最後までご視聴|おやすみなさい)[。！!\s]*$/;
-
-  const parseDict = () => settings.dict.split('\n').map((line) => {
-    const m = line.split(/→|->|＝|=/);
-    return m.length >= 2 ? [m[0].trim(), m.slice(1).join('').trim()] : null;
-  }).filter((p) => p && p[0]);
-
   const cleanText = (s) => {
     // 同じ言葉のくり返し（モデルが止まらなくなったとき）を1回にまとめる：4字以上が3回以上、3字以下が5回以上続いたら
-    s = s.trim().replace(/(.{4,40}?)\1{2,}/g, '$1').replace(/(.{1,3}?)\1{4,}/g, '$1$1');
+    s = (s || '').trim().replace(/(.{4,40}?)\1{2,}/g, '$1').replace(/(.{1,3}?)\1{4,}/g, '$1$1');
+    s = s.replace(/\?/g, '？').replace(/!/g, '！');
     if (HALLUCINATION.test(s)) return '';
-    if (settings.filler) {
-      s = s.replace(FILLER_HEAD, '');
-      s = s.replace(FILLER, '');
-    }
-    for (const [from, to] of parseDict()) s = s.split(from).join(to);
+    if (settings.filler) s = s.replace(FILLER_HEAD, '').replace(FILLER, '');
     if (settings.punct) {
       s = s.replace(/([^\x00-\x7F])\s+(?=[^\x00-\x7F])/g, '$1、');
       s = s.replace(/、+/g, '、').replace(/^、|、$/g, '');
-      if (s && !/[。？！?!…」』）)]$/.test(s)) {
-        s += /(ですか|ますか|でしょうか|ませんか|か)$/.test(s) ? '？' : '。';
-      }
+      if (s && !/[。？！?!…」』）)]$/.test(s)) s += /(ですか|ますか|でしょうか|ませんか|か)$/.test(s) ? '？' : '。';
     } else {
       s = s.replace(/([^\x00-\x7F])\s+(?=[^\x00-\x7F])/g, '$1');
     }
     return s.trim();
   };
-
-  const clockStamp = () => {
-    const d = new Date();
-    return `[${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}] `;
+  const SENTENCE_END = /(です|ます|ました|ません|でした|ください|下さい|ましょう|でしょう|ですね|ますね|ですよ|ますよ)$/;
+  const QUESTION_END = /(ですか|ますか|でしょうか|ませんか|ますかね)$/;
+  // 文と文のつなぎ：文の終わりの形か、間が0.8秒以上なら「。」（問いかけなら「？」）、それ以外は空白（あとで「、」になる）
+  const sentenceSep = (prev, gap) => {
+    if (/[。？！、]$/.test(prev)) return '';
+    if (QUESTION_END.test(prev)) return '？';
+    return gap >= 0.8 || SENTENCE_END.test(prev) ? '。' : ' ';
   };
 
-  // 記録 r の末尾に文字を足す（stamp を渡すとその時刻を使う。cont が true なら文の途中なので末尾を「、」にする）
+  // 記録 r の末尾に清書の文字を足す（cont：文の途中で区切ったので末尾を「、」にする）
   const appendTo = (r, text, stamp, cont) => {
     text = cleanText(text);
     if (cont && settings.punct) text = text.replace(/。$/, '、');
-    if (!text || /^[。？]$/.test(text)) return;
+    if (!text || /^[。？、]$/.test(text)) return;
     let v = r.text;
     if (settings.time) {
       if (v && !v.endsWith('\n')) v += '\n';
-      v += (stamp || clockStamp()) + text;
-    } else {
-      v += text;
-    }
+      v += stamp + text;
+    } else v += text;
     r.text = v;
     touch(r);
     if (r === current) {
@@ -500,166 +406,199 @@
     }
   };
 
-  const statusEl = $('status'), interimEl = $('interim');
-  // 灰色の文字（話している途中の仮の文字）。長いときは最新の言葉が見えるよう末尾だけ出す
-  const showInterim = (t) => { interimEl.textContent = t.length > 90 ? '…' + t.slice(-90) : t; };
-  // 話しながらの方式。標準の音声認識がないブラウザでは高精度にする
-  const engine = () => (settings.engine === 'whisper' || !(window.SpeechRecognition || window.webkitSpeechRecognition) ? 'whisper' : 'browser');
-  // 方式の表示
-  const renderMode = () => {
-    $('mode').textContent = engine() === 'whisper'
-      ? `高精度${whisper.cfg ? '（' + whisper.cfg.label + '）' : ''}`
-      : '標準';
+  // ---------- 音の計算 ----------
+  const rmsOf = (a, s = 0, e = a.length) => {
+    let sum = 0;
+    for (let i = s; i < e; i++) sum += a[i] * a[i];
+    return Math.sqrt(sum / Math.max(1, e - s));
   };
-  // 高精度で、文字にする待ちがあるときは状態の欄に出す（音声ファイルのときは、そちらの欄に出す）
-  let busyText = '';
-  const renderBusy = () => {
-    if (engine() !== 'whisper' || fileBusy || whisper.queued <= 0) {
-      clearInterval(whisper.busyTimer);
-      whisper.busyTimer = null;
-      if (busyText) { busyText = ''; render(); }
-      return;
+  // 20ms ごとの音量
+  const frameRms = (a) => {
+    const n = Math.floor(a.length / 320), out = new Float32Array(n);
+    for (let i = 0; i < n; i++) out[i] = rmsOf(a, i * 320, (i + 1) * 320);
+    return out;
+  };
+  const pct = (sorted, p) => sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * p))];
+  // 音量をそろえる倍率：大きい方から5%の所が -20dB になるよう増幅する（1〜200倍）。
+  // ただし静かな所（下から10%）が -40dB を超えるほどは上げない（だまっている間に雑音を大きくしすぎない）
+  const gainFor = (sorted) => (sorted.length
+    ? Math.min(200, Math.max(1, Math.min(0.1 / Math.max(pct(sorted, 0.95), 1e-6), 0.01 / Math.max(pct(sorted, 0.1), 1e-7))))
+    : 1);
+  // 声とみなす大きさ：静かな所（下から10%）の2.5倍
+  const noiseThreshold = (a) => {
+    const fr = Array.from(frameRms(a)).sort((x, y) => x - y);
+    return fr.length ? Math.max(0.004, pct(fr, 0.1) * 2.5) : 0.004;
+  };
+  const resample = (data, rate) => {
+    if (rate === SR) return data;
+    const ratio = rate / SR, n = Math.floor(data.length / ratio), out = new Float32Array(n);
+    for (let i = 0; i < n; i++) {
+      const s = Math.floor(i * ratio), e = Math.min(data.length, Math.floor((i + 1) * ratio));
+      let sum = 0;
+      for (let j = s; j < e; j++) sum += data[j];
+      out[i] = e > s ? sum / (e - s) : data[s] || 0;
     }
-    const now = whisper.jobStart ? Math.floor((Date.now() - whisper.jobStart) / 1000) : 0;
-    busyText = `文字にしています…（残り${whisper.queued}件・${now}秒）`;
-    statusEl.innerHTML = (state === 'recording' ? '<span class="dot"></span>' : '') + busyText;
-    if (!whisper.busyTimer) whisper.busyTimer = setInterval(renderBusy, 1000);
+    return out;
+  };
+  const joinF32 = (parts, len) => {
+    const a = new Float32Array(len);
+    let o = 0;
+    for (const p of parts) { a.set(p, o); o += p.length; }
+    return a;
+  };
+  const toInt16 = (f) => {
+    const a = new Int16Array(f.length);
+    for (let i = 0; i < f.length; i++) a[i] = Math.max(-32768, Math.min(32767, Math.round(f[i] * 32767)));
+    return a;
+  };
+  const toF32 = (a) => {
+    const f = new Float32Array(a.length);
+    for (let i = 0; i < a.length; i++) f[i] = a[i] / 32768;
+    return f;
+  };
+  // 前後の無音を切る（声の前後0.3秒は残す）
+  const trimSilence = (a, thr) => {
+    const fr = frameRms(a), t = thr * 0.5;
+    let first = -1, last = -1;
+    for (let i = 0; i < fr.length; i++) if (fr[i] > t) { if (first < 0) first = i; last = i; }
+    if (first < 0) return a;
+    const s = Math.max(0, first * 320 - 4800), e = Math.min(a.length, (last + 1) * 320 + 4800);
+    return s === 0 && e === a.length ? a : a.slice(s, e);
+  };
+  // minS〜maxS 秒の間で、0.3秒の音量の合計がいちばん小さい所の真ん中（清書の区切りに使う）
+  const quietCut = (a, minS, maxS) => {
+    const fr = frameRms(a), lo = Math.floor(minS * 50), hi = Math.min(fr.length, Math.floor(maxS * 50));
+    let best = -1, bv = Infinity;
+    for (let i = lo; i + 15 <= hi; i++) {
+      let s = 0;
+      for (let k = 0; k < 15; k++) s += fr[i + k];
+      if (s < bv) { bv = s; best = i + 7; }
+    }
+    return best < 0 ? Math.min(a.length, Math.floor(maxS * SR)) : best * 320;
+  };
+  // 区切り目の前後の静かな長さ（サンプル数）
+  const quietAround = (a, pos, thr) => {
+    let q = 0;
+    for (let k = pos - 320; k >= 0 && rmsOf(a, k, k + 320) <= thr; k -= 320) q += 320;
+    for (let k = pos; k + 320 <= a.length && rmsOf(a, k, k + 320) <= thr; k += 320) q += 320;
+    return q;
+  };
+  // 下書きが長くなりすぎたときの切り目：最後の0.3秒を除き、いちばん後ろの短い間（0.1秒以上）の真ん中。
+  // 間がなければ、最後の4秒のうちいちばん静かな0.1秒
+  const findCut = (a, thr) => {
+    const rs = frameRms(a), n = rs.length, endF = n - 15, minF = 100;
+    let run = 0;
+    for (let i = endF; i >= minF; i--) {
+      if (rs[i] <= thr) { run++; if (run >= 5 && (i === minF || rs[i - 1] > thr)) return (i + Math.floor(run / 2)) * 320; }
+      else run = 0;
+    }
+    let best = -1, bv = Infinity;
+    for (let i = Math.max(minF, n - 200); i + 5 <= endF; i++) {
+      let s = 0;
+      for (let k = 0; k < 5; k++) s += rs[i + k];
+      if (s < bv) { bv = s; best = i + 2; }
+    }
+    return best > 0 ? best * 320 : a.length;
+  };
+  // 日本語専用の清書は、文ごとに分けて処理する（間のあいた複数の文を1回で処理すると、一部の文を出さないことがある）。
+  // 0.2秒以上の無音で区切る。0.1〜0.2秒の無音は、前（1.2秒以上）と後（0.8秒以上）がどちらも長い発話のときだけ区切る。
+  // 切る所は無音の真ん中にして、すべての音をどれかの文に含める（小さい声を捨てない）
+  const splitUtterances = (a, thr) => {
+    const fr = frameRms(a), minGap = 10, shortGap = 5, sideL = 60, sideR = 40;
+    const fine = [];
+    let start = -1, lastV = -1;
+    for (let i = 0; i < fr.length; i++) {
+      if (fr[i] <= thr) continue;
+      if (start < 0) start = i;
+      else if (i - lastV - 1 >= shortGap) { fine.push([start, lastV]); start = i; }
+      lastV = i;
+    }
+    if (start >= 0) fine.push([start, lastV]);
+    const runs = [];
+    for (const r of fine) {
+      const cur = runs[runs.length - 1];
+      if (!cur) { runs.push(r.slice()); continue; }
+      const gap = r[0] - cur[1] - 1;
+      if (gap >= minGap || (cur[1] - cur[0] + 1 >= sideL && r[1] - r[0] + 1 >= sideR)) runs.push(r.slice());
+      else cur[1] = r[1];
+    }
+    if (runs.length <= 1) return [{ audio: a, gap: 0 }];
+    const cuts = [0];
+    for (let k = 0; k + 1 < runs.length; k++) cuts.push(Math.round((runs[k][1] + 1 + runs[k + 1][0]) / 2) * 320);
+    cuts.push(a.length);
+    return runs.map(([, b], k) => ({
+      audio: a.slice(cuts[k], cuts[k + 1]),
+      gap: k + 1 < runs.length ? (runs[k + 1][0] - b - 1) * 0.02 : 0,
+    }));
   };
 
-  // ---------- Whisper（端末の中で動かす） ----------
-  const WORKER_CODE = `
+  // ---------- モデルの作業場（裏で動かす） ----------
+  // Whisper 大（GPU のある PC の清書）。長い区切りで途中から先を飛ばすことがあるので、
+  // 8秒以上で声1秒あたり4字に満たないときは、静かな所で半分に分けてやり直し、長い方を採る
+  const WHISPER_WORKER = `
     import { pipeline, env } from 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1';
     env.allowLocalModels = false;
-    let asr = null, key = null, warmMs = 0, prompt = '';
-    // 用語のプロンプト：Whisper の決まりどおり <|startofprev|> の後ろに置くと、その言葉を使いやすくなる
-    const promptPrefix = () => {
-      if (!prompt || !asr) return null;
-      const tok = asr.tokenizer, id = (s) => tok.model.tokens_to_ids.get(s);
-      const ids = tok.encode(prompt, { add_special_tokens: false }).slice(-180);
-      const head = [id('<|startofprev|>'), ...ids, id('<|startoftranscript|>'), id('<|ja|>'), id('<|transcribe|>'), id('<|notimestamps|>')];
-      return head.some((x) => x === undefined) ? null : head;
-    };
-    // 同じ言葉のくり返し（モデルが止まらなくなったとき）を1回にまとめる：4字以上が3回以上、3字以下が5回以上続いたら
+    let asr = null;
     const squeeze = (s) => s.replace(/(.{4,40}?)\\1{2,}/g, '$1').replace(/(.{1,3}?)\\1{4,}/g, '$1$1');
-    const plainWhisper = async (audio, maxNew) => squeeze(((await asr(audio, { language: 'japanese', task: 'transcribe', max_new_tokens: maxNew })).text) || '');
-    // 声のある長さ（秒）のおおよそ：20ms ごとの音量が、大きい方から1割の所の4分の1を超える所
-    const voicedSec = (audio) => {
-      const F = 320, v = [];
-      for (let i = 0; i + F <= audio.length; i += F) { let s = 0; for (let j = i; j < i + F; j++) s += audio[j] * audio[j]; v.push(Math.sqrt(s / F)); }
-      if (!v.length) return 0;
-      const p90 = v.slice().sort((a, b) => a - b)[Math.floor(v.length * 0.9)];
-      return v.filter((x) => x > p90 * 0.25).length * F / 16000;
+    const maxFor = (a) => Math.min(440, 32 + Math.ceil(a.length / 16000 * 14));
+    // 区切り（タイムスタンプ）つきで文字にし、区切りの終わりに「。」を付ける（Whisper は日本語の「。」をよく省くため）
+    const once = async (a) => {
+      const out = await asr(a, { language: 'japanese', task: 'transcribe', return_timestamps: true, max_new_tokens: maxFor(a) });
+      const ch = (out.chunks || []).map((c) => (c.text || '').trim()).filter(Boolean);
+      const t = ch.length ? ch.map((s) => (/[。？！?!、]$/.test(s) ? s : s + '。')).join('') : (out.text || '');
+      return squeeze(t).trim();
     };
-    const maxFor = (a) => Math.min(440, 24 + Math.ceil(a.length / 16000 * 12));
-    // 真ん中あたり（35〜65%）で、0.3秒の音量の合計がいちばん小さい所
-    const quietMid = (audio) => {
-      const F = 320, n = Math.floor(audio.length / F), rs = new Float32Array(n);
-      for (let i = 0; i < n; i++) { let s = 0; for (let j = i * F; j < (i + 1) * F; j++) s += audio[j] * audio[j]; rs[i] = s; }
+    const energy = (a) => { const v = []; for (let i = 0; i + 320 <= a.length; i += 320) { let s = 0; for (let j = i; j < i + 320; j++) s += a[j] * a[j]; v.push(s / 320); } return v; };
+    const voicedSec = (a) => {
+      const v = energy(a).map(Math.sqrt);
+      if (!v.length) return 0;
+      const p90 = v.slice().sort((x, y) => x - y)[Math.floor(v.length * 0.9)];
+      return v.filter((x) => x > p90 * 0.25).length * 0.02;
+    };
+    const quietMid = (a) => {
+      const rs = energy(a), n = rs.length;
       let best = Math.floor(n / 2), bv = Infinity;
       for (let i = Math.floor(n * 0.35); i + 15 <= Math.floor(n * 0.65); i++) {
         let s = 0; for (let k = 0; k < 15; k++) s += rs[i + k];
         if (s < bv) { bv = s; best = i + 7; }
       }
-      return best * F;
+      return best * 320;
     };
-    // Whisper は長い区切りで途中から先を飛ばすことがある。8秒以上の区切りで、声1秒あたり4字に満たない（空も含む）ときは、
-    // 静かな所で半分に分けてやり直し、長い方を採る
-    const runWhisper = async (audio, maxNew, fast) => {
-      const text = await runOnce(audio, maxNew);
-      if (fast) return text; // 処理が遅れているときは、やり直さずに追いつくのを優先する
-      if (audio.length < 16000 * 8) return text;
-      const vs = voicedSec(audio);
+    const run = async (a) => {
+      const text = await once(a);
+      if (a.length < 16000 * 8) return text;
+      const vs = voicedSec(a);
       if (vs < 3 || text.length >= vs * 4) return text;
-      const cut = quietMid(audio), a = audio.slice(0, cut), b = audio.slice(cut);
-      const both = (await runOnce(a, maxFor(a))) + (await runOnce(b, maxFor(b)));
+      const cut = quietMid(a);
+      const both = (await once(a.slice(0, cut))) + (await once(a.slice(cut)));
       return both.length > text.length * 1.3 ? both : text;
-    };
-    const runOnce = async (audio, maxNew) => {
-      const head = promptPrefix();
-      if (!head) return plainWhisper(audio, maxNew);
-      const feats = await asr.processor(audio);
-      const out = await asr.model.generate({
-        inputs: feats.input_features, decoder_input_ids: head,
-        max_new_tokens: Math.max(8, Math.min(maxNew, 444 - head.length)),
-      });
-      const seq = Array.from(out.data || out[0].data, Number).slice(head.length);
-      const raw = asr.tokenizer.decode(seq, { skip_special_tokens: true });
-      const text = squeeze(raw), looped = raw.length > text.length * 1.5;
-      // プロンプトがあると、まれに声の前半を飛ばして短く終わる。声1秒あたり6字に満たないときや、くり返しになったときは、
-      // プロンプトなしでやり直して長い方を採る（くり返しをまとめた後の長さで比べる）
-      const vs = voicedSec(audio);
-      if (!looped && (vs < 3 || text.length >= vs * 6)) return text;
-      const again = await plainWhisper(audio, maxNew);
-      return again.length > text.length * (looped ? 1 : 1.3) ? again : text;
     };
     self.onmessage = async (e) => {
       const m = e.data;
-      if (m.opts) prompt = m.opts.prompt || '';
-      if (m.type === 'opts') return;
       if (m.type === 'load') {
-        // 使う CPU の数（最初の読み込みのときだけ効く。切り替えるときは仕組みごと作り直す）
-        const threads = m.threads || 1;
-        env.backends.onnx.wasm.numThreads = threads;
         try {
-          const k = m.model + '|' + m.device + '|' + JSON.stringify(m.dtype);
-          if (k !== key) {
-            if (asr) { try { await asr.dispose(); } catch (_) {} asr = null; }
+          if (!asr) {
             asr = await pipeline('automatic-speech-recognition', m.model, {
-              device: m.device, dtype: m.dtype,
-              progress_callback: (p) => self.postMessage({ type: 'progress', p }),
+              device: 'webgpu', dtype: m.dtype,
+              progress_callback: (p) => {
+                if (p.file && (p.status === 'progress' || p.status === 'done')) self.postMessage({ type: 'progress', file: p.file, loaded: p.loaded || 0, done: p.status === 'done' });
+              },
             });
-            key = k;
             self.postMessage({ type: 'stage', stage: 'warmup' });
-            const t0 = performance.now();
             await asr(new Float32Array(16000), { language: 'japanese', task: 'transcribe' });
-            warmMs = performance.now() - t0;
           }
-          self.postMessage({ type: 'ready', warmMs, threads });
+          self.postMessage({ type: 'ready' });
         } catch (err) {
-          key = null;
+          asr = null;
           self.postMessage({ type: 'loaderror', message: String((err && err.message) || err) });
         }
       } else if (m.type === 'run') {
-        try {
-          // 出す文字の量は音声の長さに見合う分まで（無音などで同じ言葉をくり返し出し続けるのを防ぐ）
-          const sec = m.audio.length / 16000;
-          const text = await runWhisper(m.audio, Math.min(440, 24 + Math.ceil(sec * 12)), m.fast);
-          self.postMessage({ type: 'result', id: m.id, text });
-        } catch (err) {
-          self.postMessage({ type: 'runerror', id: m.id, message: String((err && err.message) || err) });
-        }
+        try { self.postMessage({ type: 'result', id: m.id, text: await run(m.audio) }); }
+        catch (err) { self.postMessage({ type: 'runerror', id: m.id, message: String((err && err.message) || err) }); }
       }
     };`;
-
-  // 土木の用語（日本語専用モデルで後押しする）。2文字以上の言葉だけが使われる
-  const CIVIL_TERMS = (`
-    工程会議 工程表 全体工程 進捗率 クリティカルパス 実施工程 週間工程 月間工程 工期 工期延長 施工計画書 施工体制台帳 施工管理 現場代理人 監理技術者 主任技術者 発注者 受注者 監督員 協力会社 元請 下請
-    土工 土工事 切土 盛土 掘削 床掘り 埋戻し 残土 建設発生土 流用 含水比 転圧 締固め 締固め度 砂置換法 RI計器 土量 変化率 ほぐし率 固化材 地盤改良 柱状改良 表層改良 浅層改良 深層混合 薬液注入 置換工
-    法面 法肩 法尻 小段 勾配 法面保護工 植生基材吹付け 種子吹付け モルタル吹付け 吹付け 法枠 アンカー ロックボルト 湧水 水抜き 水抜きパイプ 排水工 側溝 U字溝 プレキャスト 集水桝 桝 ヒューム管 暗渠 横断管 放流 河川管理者 出水期 渇水期 仮締切 大型土のう
-    構造物 躯体 橋台 橋脚 擁壁 基礎 基礎工 捨てコンクリート 均しコンクリート 土留め 鋼矢板 矢板 切梁 腹起し 火打ち 水替え 釜場 水中ポンプ 変位 計測 管理値
-    鉄筋 配筋 配筋検査 かぶり 継手 定着 スペーサー 型枠 セパレータ 足場 支保工 生コン 生コンクリート 呼び強度 スランプ 粗骨材 最大寸法 受入検査 空気量 塩化物量 コンクリート温度 圧縮強度 テストピース 供試体 打設 打込み 締固め バイブレータ 養生 散水養生 湿潤養生 暑中コンクリート 寒中コンクリート 打継ぎ 打継ぎ目 レイタンス リフト ひび割れ 誘発目地 伸縮目地 コールドジョイント ジャンカ
-    杭 場所打ち杭 既製杭 鋼管杭 PC杭 杭径 杭長 支持層 砂礫層 N値 ボーリング ボーリング調査 オールケーシング アースドリル リバース 孔壁 スライム 鉄筋かご 地耐力 平板載荷試験 一軸圧縮強度 配合試験 改良体
-    橋梁 上部工 下部工 桁 主桁 PC桁 鋼桁 プレストレストコンクリート 連続桁 径間 架設 クレーン クローラークレーン ラフタークレーン 敷き鉄板 吊り荷 玉掛け 合図者 立入禁止 支承 伸縮装置 遊間 床版 防水工 高欄 地覆 塗装
-    トンネル ナトム 坑口 切羽 支保パターン 吹付けコンクリート 鋼製支保工 内空変位 天端沈下 覆工 覆工コンクリート セントル インバート 濁水処理 坑内
-    舗装 路床 路盤 下層路盤 上層路盤 路盤材 再生クラッシャーラン 粒度調整砕石 仕上がり厚 マカダムローラー タイヤローラー 振動ローラー プルーフローリング たわみ 表層 基層 アスファルト混合物 敷きならし 横断勾配 縦断勾配 路肩 不陸 切削オーバーレイ わだち掘れ
-    安全 KY活動 危険予知 ヒヤリハット バックホウ 旋回範囲 重機 ブルドーザ ダンプ ダンプトラック 誘導員 交通誘導員 交通規制 片側交互通行 規制区間 道路占用 墜落制止用器具 フルハーネス 安全帯 熱中症 WBGT 作業主任者 有資格者 吊り具
-    品質管理 出来形 出来形管理 出来高 写真管理 電子小黒板 黒板 段階確認 立会い 中間検査 竣工検査 完成検査 産業廃棄物 マニフェスト 電子マニフェスト 三次元測量 点群 丁張り 遣り方 ICT建機 ICT施工 測量 水準測量 縦断 横断
-    設計変更 変更契約 歩掛 単価 積算 共通仮設費 現場管理費 一般管理費 直接工事費 間接工事費 数量 数量計算 協議資料 指示書 協議書 ポンプ車 コンクリートポンプ
-  `).split(/\s+/).filter(Boolean);
-  // Whisper に先に見せる用語（多すぎると効かないので、よく出る言葉に絞る）
-  const CIVIL_PROMPT = '土木工事の工程会議。出来形、出来高、躯体、法面、法肩、法尻、小段、盛土、切土、床掘り、埋戻し、残土、含水比、転圧、締固め度、固化材、地盤改良、柱状改良、擁壁、橋台、橋脚、支承、床版、桁、架設、打設、養生、型枠、配筋、かぶり、継手、生コン、スランプ、呼び強度、打継ぎ、レイタンス、土留め、鋼矢板、切梁、腹起し、釜場、場所打ち杭、支持層、N値、孔壁、スライム、地耐力、覆工、切羽、支保工、吹付け、路床、路盤、不陸、側溝、集水桝、湧水、歩掛、積算、監督員、現場代理人、工程、進捗率、立会い、KY活動、玉掛け。';
-  const reazonOpts = () => ({
-    prompt: [settings.civil ? CIVIL_PROMPT : '', String(settings.hotwords || '').split(/[\s、,，]+/).filter(Boolean).join('、')].filter(Boolean).join(''),
-    // 候補の数：用語の後押しを使うときは4（試験で、貪欲法より誤りが減り、処理時間の増えは約2割）
-    // 候補を4つ残す探し方（遅い端末では、処理の速さを見て自動で速い方式に切り替える）
-    beam: Number(settings.beam) || 4,
-    score: Number(settings.hotScore) || 3,
-    // 漢字を含む2文字以上の言葉だけ（かな・カタカナだけの言葉は雑音から出やすくなるので後押ししない）
-    hotwords: [...(settings.civil ? CIVIL_TERMS : []), ...String(settings.hotwords || '').split(/[\s、,，]+/)]
-      .filter((w) => w && w.length >= 2 && /[一-鿿]/.test(w)),
-  });
-  // ReazonSpeech を動かす作業場。中身は reazon-engine.js
-  const REAZON_WORKER_CODE = () => `
+  // 日本語専用（ReazonSpeech）。中身は reazon-engine.js。beam 1 は下書き（速い）、4 は清書
+  const REAZON_WORKER = () => `
     import { ReazonASR } from '${new URL('reazon-engine.js', location.href).href}';
     let asr = null;
     self.onmessage = async (e) => {
@@ -670,707 +609,209 @@
             const a = new ReazonASR();
             await a.load({
               threads: m.threads || 1,
-              onProgress: (file, loaded, total) => {
-                self.postMessage({ type: 'progress', p: { status: 'progress', file, loaded, total } });
-                if (total && loaded >= total) self.postMessage({ type: 'progress', p: { status: 'done', file } });
-              },
+              onProgress: (file, loaded, total) => self.postMessage({ type: 'progress', file, loaded, done: !!total && loaded >= total }),
             });
             self.postMessage({ type: 'stage', stage: 'warmup' });
-            const t0 = performance.now();
-            await a.transcribe(new Float32Array(16000));
+            await a.transcribe(new Float32Array(16000), 1);
             asr = a;
-            if (m.opts) asr.setOptions(m.opts);
-            self.warmMs = performance.now() - t0;
           }
-          self.postMessage({ type: 'ready', warmMs: self.warmMs, threads: m.threads || 1 });
+          self.postMessage({ type: 'ready' });
         } catch (err) {
           self.postMessage({ type: 'loaderror', message: String((err && err.message) || err) });
         }
-      } else if (m.type === 'opts') {
-        if (asr) asr.setOptions(m.opts);
       } else if (m.type === 'run') {
-        try {
-          const text = await asr.transcribe(m.audio, m.fast);
-          self.postMessage({ type: 'result', id: m.id, text });
-        } catch (err) {
-          self.postMessage({ type: 'runerror', id: m.id, message: String((err && err.message) || err) });
-        }
+        try { self.postMessage({ type: 'result', id: m.id, text: await asr.transcribe(m.audio, m.beam || 1) }); }
+        catch (err) { self.postMessage({ type: 'runerror', id: m.id, message: String((err && err.message) || err) }); }
       }
     };`;
 
-  const whisper = {
-    worker: null, ready: false, loading: null, cfg: null, seq: 0, jobs: new Map(),
-    chain: Promise.resolve(), queued: 0, onLoad: null, prog: null, avgMs: 0, jobStart: 0, busyTimer: null,
-  };
+  // 作業場ひとつ分。頼んだ仕事は順番待ちにし、prio の小さい方（0：下書き）を先に処理する（1：清書）
+  class Engine {
+    constructor(kind) {
+      this.kind = kind;
+      this.worker = null; this.ready = false; this.cfg = null;
+      this.q = []; this.busy = false; this.seq = 0; this.jobs = new Map(); this.files = {};
+    }
+    start(cfg) {
+      this.cfg = cfg; this.files = {}; this.stage = ''; this.t0 = Date.now(); this.prepAt = 0;
+      const code = this.kind === 'reazon' ? REAZON_WORKER() : WHISPER_WORKER;
+      this.worker = new Worker(URL.createObjectURL(new Blob([code], { type: 'text/javascript' })), { type: 'module' });
+      return new Promise((resolve, reject) => {
+        this.worker.onmessage = (e) => {
+          const m = e.data;
+          if (m.type === 'progress') {
+            const f = this.files[m.file] || (this.files[m.file] = { loaded: 0, done: false });
+            if (m.loaded) f.loaded = m.loaded;
+            if (m.done) f.done = true;
+          } else if (m.type === 'stage') this.stage = m.stage;
+          else if (m.type === 'ready') { this.ready = true; resolve(); this.pump(); }
+          else if (m.type === 'loaderror') reject(new Error(m.message));
+          else if (m.type === 'result' || m.type === 'runerror') {
+            const j = this.jobs.get(m.id);
+            this.jobs.delete(m.id);
+            this.busy = false;
+            if (j) {
+              const sec = (Date.now() - j.t0) / 1000, name = j.prio === 0 ? '下書き' : '清書';
+              diag.inc(name + 'の件数');
+              diag.inc(name + 'の音声(秒)', j.sec);
+              diag.inc(name + 'の処理(秒)', sec);
+              if (m.type === 'result') j.resolve(m.text || '');
+              else j.reject(new Error(m.message));
+            }
+            this.pump();
+          }
+        };
+        this.worker.onerror = (e) => reject(new Error(e.message || '作業場が動きませんでした'));
+        this.worker.postMessage({ type: 'load', ...cfg.msg });
+      });
+    }
+    kill() {
+      if (this.worker) this.worker.terminate();
+      this.worker = null; this.ready = false; this.busy = false;
+      this.jobs.forEach((j) => j.reject(new Error('cancel')));
+      this.jobs.clear();
+      this.q.forEach((j) => j.reject(new Error('cancel')));
+      this.q = [];
+    }
+    run(audio, opts = {}, prio = 1) {
+      // 作業場へは音声を移して渡すので、ほかと共有していない入れ物にする
+      if (audio.byteOffset !== 0 || audio.buffer.byteLength !== audio.byteLength) audio = audio.slice();
+      return new Promise((resolve, reject) => { this.q.push({ audio, opts, prio, resolve, reject }); this.pump(); });
+    }
+    pending(prio) { return this.q.filter((j) => j.prio === prio).length; }
+    idle() { return this.ready && !this.busy && !this.q.length; }
+    pump() {
+      if (!this.ready || this.busy || !this.q.length) return;
+      let k = 0;
+      for (let i = 1; i < this.q.length; i++) if (this.q[i].prio < this.q[k].prio) k = i;
+      const j = this.q.splice(k, 1)[0];
+      const id = ++this.seq;
+      j.t0 = Date.now(); j.sec = j.audio.length / SR;
+      this.jobs.set(id, j);
+      this.busy = true;
+      this.worker.postMessage({ type: 'run', id, audio: j.audio, ...j.opts }, [j.audio.buffer]);
+    }
+  }
+  const reazon = new Engine('reazon');   // 下書き（GPU のない端末では清書も）
+  const whisper = new Engine('whisper'); // GPU のある PC の清書
+  const useWhisper = () => whisper.ready && settings.model !== 'reazon';
+  const finalEngine = () => (useWhisper() ? whisper : reazon);
 
   // 読み込みの途中でページが落ちたら（iPhone のメモリ不足など）、その設定は次から使わない
   const K_LOADING = 'mojiokoshi.loadingModel', K_BAD = 'mojiokoshi.badModels';
   const getBad = () => JSON.parse(localStorage.getItem(K_BAD) || '[]');
   const addBad = (key) => { const b = getBad(); if (!b.includes(key)) b.push(key); localStorage.setItem(K_BAD, JSON.stringify(b)); };
   let crashedLast = false;
-  if (localStorage.getItem(K_LOADING)) {
-    addBad(localStorage.getItem(K_LOADING));
-    localStorage.removeItem(K_LOADING);
-    crashedLast = true;
-  }
-  window.addEventListener('pagehide', () => localStorage.removeItem(K_LOADING));
-
-  const MODELS = {
-    large: { id: 'onnx-community/whisper-large-v3-turbo', name: '大' },
-    small: { id: 'onnx-community/whisper-small', name: '小' },
-    base: { id: 'onnx-community/whisper-base', name: '最小' },
-  };
-  const MAX_THREADS = Math.min(4, Math.max(1, (navigator.hardwareConcurrency || 4) - 1));
-  const build = (size, device, f16, threads = 1) => {
-    let dtype, mb;
-    if (device === 'webgpu') {
-      if (size === 'large') {
-        dtype = f16 ? { encoder_model: 'q4f16', decoder_model_merged: 'q4f16' } : { encoder_model: 'q4', decoder_model_merged: 'q4' };
-        mb = f16 ? 566 : 760;
-      } else {
-        dtype = { encoder_model: f16 ? 'fp16' : 'fp32', decoder_model_merged: 'q4' };
-        mb = size === 'small' ? (f16 ? 410 : 586) : (f16 ? 165 : 206);
-      }
-    } else {
-      dtype = 'q8';
-      mb = size === 'small' ? 249 : 77;
-    }
-    return { kind: 'whisper', model: MODELS[size].id, device, dtype, mb, label: 'Whisper ' + MODELS[size].name, threads, key: `${size}|${device}|${f16 ? 'f16' : ''}|t${threads}` };
-  };
-
-  // 使う順に候補を並べる（スマホは GPU を使わない）
-  const pickConfigs = async () => {
-    let gpu = false, f16 = false;
-    if (!IS_MOBILE) {
-      try {
-        if (navigator.gpu) {
-          const a = await navigator.gpu.requestAdapter();
-          if (a) { gpu = true; f16 = a.features.has('shader-f16'); }
-        }
-      } catch (e) {}
-    }
-    let size = settings.model;
-    if (size === 'auto') size = gpu ? 'large' : 'reazon';
-    const order = {
-      large: ['large', 'reazon', 'small', 'base'], reazon: ['reazon', 'small', 'base'], small: ['small', 'base'], base: ['base'],
-    }[size] || ['reazon', 'small', 'base'];
-    const cands = [];
-    order.forEach((s) => {
-      if (s === 'reazon') {
-        const r = (t) => ({ kind: 'reazon', model: 'reazon', device: 'wasm', dtype: null, mb: 161, label: '日本語専用', threads: t, key: `reazon|wasm||t${t}` });
-        if (window.crossOriginIsolated && MAX_THREADS > 1) cands.push(r(MAX_THREADS));
-        cands.push(r(1));
-        return;
-      }
-      if (gpu) cands.push(build(s, 'webgpu', f16));
-      if (s !== 'large') {
-        // まず CPU を複数使う版、だめなら1つだけの版
-        if (window.crossOriginIsolated && MAX_THREADS > 1) cands.push(build(s, 'wasm', false, MAX_THREADS));
-        cands.push(build(s, 'wasm', false, 1));
-      }
-    });
-    const bad = getBad();
-    const ok = cands.filter((c) => !bad.includes(c.key));
-    return ok.length ? ok : cands.slice(-1);
-  };
-
-  const loadBox = $('loadBox'), loadText = $('loadText'), loadBar = $('loadBar');
-
-  const updateLoadText = (cfg, prog) => {
-    const now = Date.now();
-    const tag = `〔${cfg.label}・${cfg.device === 'webgpu' ? 'GPU' : 'CPU'}〕`;
-    if (prog.stage === 'warmup') {
-      loadText.textContent = `試しに1回動かしています…（${Math.floor((now - prog.warmStart) / 1000)}秒） ${tag}`;
-      loadBar.style.width = '100%';
-    } else if (prog.stage === 'prepare') {
-      loadText.textContent = `準備中…（${Math.floor((now - prog.prepStart) / 1000)}秒）初回は1〜2分かかることがあります ${tag}`;
-      loadBar.style.width = '100%';
-    } else {
-      let l = 0;
-      Object.values(prog.files).forEach((f) => { l += f.loaded; });
-      const mb = Math.round(l / 1e6);
-      loadText.textContent = `モデルを読み込み中 ${mb} / 約${cfg.mb} MB（${Math.floor((now - prog.t0) / 1000)}秒） ${tag}`;
-      loadBar.style.width = Math.min(100, mb / cfg.mb * 100) + '%';
-    }
-  };
-
-  const onProgress = (p) => {
-    const prog = whisper.prog;
-    if (!prog || !p.file) return;
-    const f = prog.files[p.file] || (prog.files[p.file] = { loaded: 0, total: 0, done: false });
-    if (p.status === 'progress') { f.loaded = p.loaded || 0; f.total = p.total || 0; }
-    if (p.status === 'done') { f.done = true; if (f.total) f.loaded = f.total; }
-    const allDone = Object.values(prog.files).every((x) => x.done);
-    if (allDone && prog.stage !== 'prepare') { prog.stage = 'prepare'; prog.prepStart = Date.now(); }
-    if (!allDone) prog.stage = 'download';
-    updateLoadText(prog.cfg, prog);
-  };
-
-  const makeWorker = (kind) => {
-    const code = kind === 'reazon' ? REAZON_WORKER_CODE() : WORKER_CODE;
-    const url = URL.createObjectURL(new Blob([code], { type: 'text/javascript' }));
-    whisper.workerKind = kind;
-    whisper.worker = new Worker(url, { type: 'module' });
-    whisper.worker.onmessage = (e) => {
-      const m = e.data;
-      if (m.type === 'progress') onProgress(m.p);
-      else if (m.type === 'stage') {
-        if (whisper.prog) { whisper.prog.stage = 'warmup'; whisper.prog.warmStart = Date.now(); updateLoadText(whisper.prog.cfg, whisper.prog); }
-      }
-      else if (m.type === 'ready') { whisper.jobMs = 0; whisper.msPerSec = 0; if (m.warmMs) whisper.avgMs = m.warmMs; whisper.threads = m.threads || 1; whisper.onLoad && whisper.onLoad.resolve(); }
-      else if (m.type === 'loaderror') whisper.onLoad && whisper.onLoad.reject(new Error(m.message));
-      else if (m.type === 'result' || m.type === 'runerror') {
-        const job = whisper.jobs.get(m.id);
-        whisper.jobs.delete(m.id);
-        if (job) m.type === 'result' ? job.resolve(m.text) : job.reject(new Error(m.message));
-      }
-    };
-    whisper.worker.onerror = (e) => {
-      if (whisper.onLoad) whisper.onLoad.reject(new Error(e.message || '読み込みの仕組みが動きませんでした'));
-    };
-  };
-
-  const killWorker = () => {
-    if (whisper.worker) whisper.worker.terminate();
-    whisper.worker = null;
-    whisper.ready = false;
-    whisper.cfg = null;
-    whisper.jobs.forEach((j) => j.reject(new Error('cancel')));
-    whisper.jobs.clear();
-  };
-
-  const loadOne = (cfg) => new Promise((resolve, reject) => {
-    if (whisper.worker && whisper.workerKind !== cfg.kind) killWorker();
-    if (!whisper.worker) makeWorker(cfg.kind);
-    const prog = { cfg, files: {}, stage: 'download', t0: Date.now(), prepStart: 0 };
-    whisper.prog = prog;
-    loadBox.classList.remove('hidden');
-    updateLoadText(cfg, prog);
-    localStorage.setItem(K_LOADING, cfg.key);
-    let timer = null;
-    const finish = (err) => {
-      clearInterval(timer);
-      localStorage.removeItem(K_LOADING);
-      whisper.onLoad = null;
-      whisper.prog = null;
-      err ? reject(err) : resolve();
-    };
-    timer = setInterval(() => {
-      updateLoadText(cfg, prog);
-      // GPU の準備が90秒たっても終わらなければ、固まったとみなす
-      if (prog.stage === 'prepare' && cfg.device === 'webgpu' && Date.now() - prog.prepStart > 90000) {
-        killWorker();
-        finish(new Error('timeout'));
-      }
-    }, 1000);
-    whisper.onLoad = { resolve: () => finish(), reject: (e) => finish(e) };
-    whisper.worker.postMessage({ type: 'load', model: cfg.model, device: cfg.device, dtype: cfg.dtype, threads: cfg.threads, opts: reazonOpts() });
+  [K_LOADING, K_LOADING + '.reazon', K_LOADING + '.whisper'].forEach((k) => {
+    const v = localStorage.getItem(k);
+    if (v) { addBad(v); localStorage.removeItem(k); crashedLast = true; }
   });
+  window.addEventListener('pagehide', () => { localStorage.removeItem(K_LOADING + '.reazon'); localStorage.removeItem(K_LOADING + '.whisper'); });
 
-  $('loadCancel').onclick = () => {
-    if (!whisper.onLoad) return;
-    const r = whisper.onLoad;
-    killWorker();
-    r.reject(new Error('cancel'));
+  const MAX_THREADS = Math.min(4, Math.max(1, (navigator.hardwareConcurrency || 4) - 1));
+  const loadBox = $('loadBox'), loadText = $('loadText'), loadBar = $('loadBar');
+  const renderLoad = () => {
+    const parts = [];
+    let frac = 1;
+    for (const e of [reazon, whisper]) {
+      if (!e.worker || e.ready || !e.cfg) continue;
+      const fs = Object.values(e.files);
+      const mb = Math.round(fs.reduce((s, f) => s + f.loaded, 0) / 1e6);
+      const allDone = fs.length > 0 && fs.every((f) => f.done);
+      if (allDone && !e.prepAt) e.prepAt = Date.now();
+      parts.push(e.stage === 'warmup' ? `${e.cfg.label}：試しに動かしています`
+        : allDone ? `${e.cfg.label}：準備中（初回は1〜2分）`
+        : `${e.cfg.label}：${mb} / 約${e.cfg.mb} MB`);
+      frac = Math.min(frac, allDone ? 1 : mb / e.cfg.mb);
+      parts[parts.length - 1] += `（${Math.floor((Date.now() - e.t0) / 1000)}秒）`;
+    }
+    loadBox.classList.toggle('hidden', !parts.length);
+    loadText.textContent = 'モデルを読み込んでいます（2回目からは速くなります）　' + parts.join('　');
+    loadBar.style.width = Math.round(frac * 100) + '%';
   };
-
-  const ensureWhisper = async () => {
-    // stale：設定でモデルが変わったが、まだ前のモデルが入っている
-    if (whisper.ready && !whisper.stale) return;
-    if (whisper.loading) return whisper.loading;
-    whisper.loading = (async () => {
-      whisper.stale = false;
-      const cands = await pickConfigs();
-      if (crashedLast) {
-        toast('前回は読み込みの途中で止まったので、軽い設定で読み込みます', 4000);
-        crashedLast = false;
+  // 候補の設定を順に試す
+  const loadWithFallback = async (eng, cands) => {
+    let last = null;
+    for (const cfg of cands) {
+      if (getBad().includes(cfg.key) && cfg !== cands[cands.length - 1]) continue;
+      const lk = K_LOADING + '.' + eng.kind;
+      localStorage.setItem(lk, cfg.key);
+      const t = Date.now();
+      try {
+        await new Promise((res, rej) => {
+          // GPU の準備が2分たっても終わらなければ、固まったとみなす
+          const wd = setInterval(() => {
+            renderLoad();
+            if (eng.kind === 'whisper' && eng.prepAt && Date.now() - eng.prepAt > 120000) { clearInterval(wd); rej(new Error('timeout')); }
+          }, 1000);
+          eng.start(cfg).then(() => { clearInterval(wd); res(); }, (e) => { clearInterval(wd); rej(e); });
+        });
+        localStorage.removeItem(lk);
+        diag.log(`モデル準備 ${cfg.label} ${cfg.key} ${((Date.now() - t) / 1000).toFixed(1)}秒`);
+        renderLoad();
+        return;
+      } catch (e) {
+        localStorage.removeItem(lk);
+        if (e.message === 'timeout') addBad(cfg.key);
+        eng.kill();
+        last = e;
+        diag.log(`モデル読み込み失敗 ${cfg.key} ${e.message}`);
       }
-      let lastErr = null;
-      for (const cfg of cands) {
-        try {
-          const lt = Date.now();
-          await loadOne(cfg);
-          diag.log(`モデル準備 ${cfg.label} CPU×${cfg.threads}${cfg.device === 'webgpu' ? '（GPU）' : ''} ${((Date.now() - lt) / 1000).toFixed(1)}秒`);
-          whisper.cfg = cfg;
-          whisper.ready = true;
-          renderMode();
-          return;
-        } catch (e) {
-          if (e.message === 'cancel') throw e;
-          lastErr = e;
-          addBad(cfg.key);
-          if (whisper.worker) killWorker();
-        }
-      }
-      if (window.crossOriginIsolated) {
-        localStorage.setItem('mojiokoshi.noCoi', '1');
-        localStorage.removeItem(K_BAD);
-        toast('この端末に合わせて設定を変え、ページを読み込み直します', 4000);
-        setTimeout(() => location.reload(), 2500);
-        throw new Error('reload');
-      }
-      throw lastErr || new Error('使えるモデルがありません');
-    })();
+    }
+    renderLoad();
+    throw last || new Error('使えるモデルがありません');
+  };
+  const gpuInfo = async () => {
     try {
-      await whisper.loading;
-    } catch (e) {
-      if (e.message === 'cancel') toast('読み込みをやめました');
-      else if (e.message !== 'reload') {
-        toast('モデルを読み込めませんでした：' + e.message, 6000);
-        statusEl.textContent = '読み込めませんでした：' + e.message;
+      if (!IS_MOBILE && navigator.gpu) {
+        const a = await navigator.gpu.requestAdapter();
+        if (a) return { f16: a.features.has('shader-f16') };
       }
-      throw e;
-    } finally {
-      whisper.loading = null;
-      loadBox.classList.add('hidden');
-    }
-  };
-
-  // 音声（16kHz・モノラル）を1つずつ順番に文字にする
-  const transcribe = (audio) => {
-    whisper.queued++;
-    renderBusy();
-    const sec = audio.length / 16000;
-    whisper.pendSec = (whisper.pendSec || 0) + sec;
-    let fast = false;
-    const p = whisper.chain.then(() => new Promise((resolve, reject) => {
-      const id = ++whisper.seq;
-      whisper.jobStart = Date.now();
-      whisper.jobs.set(id, { resolve, reject });
-      // 日本語専用で、後ろに20秒より多くの音声が待っているときや、話しながらで端末が遅いと分かったとき
-      // （候補を残す探し方が音声1秒あたり0.5秒より長くかかる）は、速い方式（候補1・用語の後押しなし）で
-      // Whisper は、後ろに60秒より多く待っているときは、飛ばしたときのやり直しを省く
-      const isR = whisper.cfg && whisper.cfg.kind === 'reazon';
-      fast = whisper.pendSec - sec > (isR ? 20 : 60) || (isR && state === 'recording' && whisper.beamRtf > 0.5);
-      if (fast) diag.inc('速い方式で処理した件数');
-      whisper.worker.postMessage({ type: 'run', id, audio, fast }, [audio.buffer]);
-    }));
-    whisper.chain = p.catch(() => {}).then(() => {
-      whisper.pendSec -= sec;
-      // 候補を残す探し方の速さ（処理時間 ÷ 音声の長さ）を覚えておく
-      if (!fast && sec >= 1.5 && whisper.cfg && whisper.cfg.kind === 'reazon') {
-        const rtf = (Date.now() - whisper.jobStart) / 1000 / sec;
-        whisper.beamRtf = whisper.beamRtf ? whisper.beamRtf * 0.5 + rtf * 0.5 : rtf;
-        diag.max('候補を残す探し方の速さ(処理秒/音声秒)', +whisper.beamRtf.toFixed(2));
-      }
-      const ms = Date.now() - whisper.jobStart;
-      whisper.avgMs = whisper.avgMs ? whisper.avgMs * 0.6 + ms * 0.4 : ms;
-      noteJobTime(ms, sec);
-      diag.inc('処理の件数');
-      diag.inc('処理した音声(秒)', sec);
-      diag.inc('処理にかかった時間(秒)', ms / 1000);
-      diag.max('待ちの最大(件)', whisper.queued - 1);
-      whisper.jobStart = 0;
-      whisper.queued--;
-      renderBusy();
-    });
-    return p;
-  };
-
-  // 1件にかかった時間を覚えて、次にかかる時間の見込みに使う
-  // （ReazonSpeech は音声の長さにほぼ比例し、Whisper は30秒分まとめて処理するので長さによらずほぼ一定）
-  const noteJobTime = (ms, sec) => {
-    whisper.jobMs = whisper.jobMs ? whisper.jobMs * 0.6 + ms * 0.4 : ms;
-    // ReazonSpeech は前後に約0.9秒ずつ無音を足して処理するので、その分も長さに含めて割る
-    const r = ms / (sec + 1.8);
-    whisper.msPerSec = whisper.msPerSec ? whisper.msPerSec * 0.6 + r * 0.4 : r;
-  };
-  // ---------- 日本語専用（ReazonSpeech）は1文ずつ処理する ----------
-  // 間のあいた複数の文を1回で処理すると、一部の文を出さないことがあるため、
-  // 0.2秒以上の無音で文に分けてから、1つずつ文字にしてつなげる（早口や間の短い交代でも抜けにくくなる）
-  const GAP_SPLIT = 0.2;
-  // 0.1秒以上の短い間でも、前（1.2秒以上）と後（0.8秒以上）がどちらも長い発話なら区切る
-  const GAP_SHORT = 0.1, SIDE_L = 1.2, SIDE_R = 0.8;
-  // 音声の静かな部分の大きさから、声とみなす大きさを決める
-  const noiseThreshold = (audio) => {
-    const F = 320, rs = [];
-    for (let s = 0; s + F <= audio.length; s += F) rs.push(rmsOf(audio, s, s + F));
-    if (!rs.length) return 0.004;
-    rs.sort((a, b) => a - b);
-    return Math.max(0.004, rs[Math.floor(rs.length * 0.1)] * 2.5);
-  };
-  // 文に分ける。返すのは [{ audio, gap }]（gap はその文の後の無音の秒数）
-  const splitUtterances = (audio, thr) => {
-    const F = 320, minGap = Math.round(GAP_SPLIT * 16000 / F);
-    const shortGap = Math.round(GAP_SHORT * 16000 / F), sideL = SIDE_L * 16000 / F, sideR = SIDE_R * 16000 / F;
-    const voiced = [];
-    for (let s = 0; s + F <= audio.length; s += F) voiced.push(rmsOf(audio, s, s + F) > thr);
-    // 声の続く範囲（フレーム番号）を、短い無音（0.1秒）で細かく集める
-    const fine = [];
-    let start = -1, lastV = -1;
-    for (let i = 0; i < voiced.length; i++) {
-      if (!voiced[i]) continue;
-      if (start < 0) start = i;
-      else if (i - lastV - 1 >= shortGap) { fine.push([start, lastV]); start = i; }
-      lastV = i;
-    }
-    if (start >= 0) fine.push([start, lastV]);
-    // 0.2秒以上の無音では必ず区切る。0.1〜0.2秒の無音は、前後がどちらも長い発話のときだけ区切る
-    // （話者の交代が速いと文の間が短く、2文まとめて処理すると片方が抜けるため。短い言葉は細かく切ると誤りが増える）
-    const runs = [];
-    for (const r of fine) {
-      const cur = runs[runs.length - 1];
-      if (!cur) { runs.push(r.slice()); continue; }
-      const gap = r[0] - cur[1] - 1;
-      if (gap >= minGap || (cur[1] - cur[0] + 1 >= sideL && r[1] - r[0] + 1 >= sideR)) runs.push(r.slice());
-      else cur[1] = r[1];
-    }
-    if (runs.length <= 1) return [{ audio, gap: 0 }];
-    // 切る所は無音の真ん中。声の大きい所だけを切り出すと、小さい声（離れた人・語尾）が捨てられるので、
-    // すべての音をどれかの文に含める
-    const cuts = [0];
-    for (let k = 0; k + 1 < runs.length; k++) cuts.push(Math.round((runs[k][1] + 1 + runs[k + 1][0]) / 2) * F);
-    cuts.push(audio.length);
-    return runs.map(([, b], k) => {
-      const gap = k + 1 < runs.length ? (runs[k + 1][0] - b - 1) * F / 16000 : 0;
-      return { audio: audio.slice(cuts[k], cuts[k + 1]), gap };
-    });
-  };
-  const SENTENCE_END = /(です|ます|ました|ません|でした|ください|下さい|ましょう|でしょう|ですね|ますね|ですよ|ますよ)$/;
-  const QUESTION_END = /(ですか|ますか|でしょうか|ませんか|ますかね)$/;
-  const sentenceSep = (prev, gap) => {
-    if (/[。？！、]$/.test(prev)) return '';
-    if (QUESTION_END.test(prev)) return '？';
-    return gap >= 0.8 || SENTENCE_END.test(prev) ? '。' : ' ';
-  };
-  // 文字にする。日本語専用なら文に分けて1つずつ処理し、間の長さに合わせて「、」「。」でつなぐ
-  const transcribeSplit = async (audio, thr) => {
-    if (!(whisper.cfg && whisper.cfg.kind === 'reazon')) return transcribe(audio);
-    const parts = splitUtterances(audio, thr);
-    const texts = await Promise.all(parts.map((p) => transcribe(p.audio)));
-    let out = '', gap = 0;
-    texts.forEach((t, i) => {
-      t = (t || '').trim();
-      if (t) {
-        // 文の終わりの形（です・ます など）か、間が0.8秒以上なら「。」（問いかけなら「？」）、それ以外は「、」
-        // 句読点を付けない設定なら何も入れない
-        if (out) out += settings.punct ? sentenceSep(out, gap) : '';
-        out += t;
-        gap = 0;
-      }
-      gap += parts[i].gap;
-    });
-    return out;
-  };
-
-  const estimateMs = (sec) => {
-    // まだ1件も処理していないときは、Whisper は試運転の時間、ReazonSpeech は速いので0とみる
-    if (!whisper.jobMs) return whisper.cfg && whisper.cfg.kind === 'reazon' ? 0 : whisper.avgMs || 0;
-    return whisper.cfg && whisper.cfg.kind === 'reazon' ? whisper.msPerSec * (sec + 1.8) : whisper.jobMs;
-  };
-
-  // サンプリング周波数を 16kHz にそろえる
-  const resample = (data, rate) => {
-    if (rate === 16000) return data;
-    const ratio = rate / 16000, n = Math.floor(data.length / ratio), out = new Float32Array(n);
-    for (let i = 0; i < n; i++) {
-      const s = Math.floor(i * ratio), e = Math.min(data.length, Math.floor((i + 1) * ratio));
-      let sum = 0;
-      for (let j = s; j < e; j++) sum += data[j];
-      out[i] = e > s ? sum / (e - s) : data[s] || 0;
-    }
-    return out;
-  };
-  const rmsOf = (a, s = 0, e = a.length) => {
-    let sum = 0;
-    for (let i = s; i < e; i++) sum += a[i] * a[i];
-    return Math.sqrt(sum / Math.max(1, e - s));
-  };
-
-
-  // ---------- 音量メーター ----------
-  // 緑：マイクの本当の音量。青：iPhone の標準方式。マイクを取り合わないよう、音声認識の反応に合わせて動かす
-  const meterBar = $('meterBar');
-  const showLevel = (rms) => { meterBar.style.width = Math.min(100, Math.sqrt(rms) * 260) + '%'; };
-  let meter = null; // 標準方式のときだけ使う
-  const startMeter = async () => {
-    stopMeter();
-    if (IS_IOS) {
-      meterBar.classList.add('pseudo');
-      let level = 0;
-      const timer = setInterval(() => {
-        level *= 0.88;
-        if (level < 1) level = 0;
-        meterBar.style.width = level + '%';
-      }, 100);
-      meter = {
-        pulse: (v) => { level = Math.max(level, v); meterBar.style.width = level + '%'; },
-        stop: () => { clearInterval(timer); meterBar.style.width = '0%'; meterBar.classList.remove('pseudo'); },
-      };
-      return;
-    }
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      const ctx = new (window.AudioContext || window.webkitAudioContext)();
-      const src = ctx.createMediaStreamSource(stream);
-      const an = ctx.createAnalyser();
-      an.fftSize = 1024;
-      src.connect(an);
-      const buf = new Float32Array(an.fftSize);
-      let raf = 0;
-      const loop = () => {
-        an.getFloatTimeDomainData(buf);
-        let s = 0;
-        for (let i = 0; i < buf.length; i++) s += buf[i] * buf[i];
-        showLevel(Math.sqrt(s / buf.length));
-        raf = requestAnimationFrame(loop);
-      };
-      loop();
-      meter = { stop: () => { cancelAnimationFrame(raf); stream.getTracks().forEach((t) => t.stop()); ctx.close(); showLevel(0); } };
     } catch (e) {}
+    return null;
   };
-  const stopMeter = () => { if (meter) { meter.stop(); meter = null; } };
-  // 音声認識が反応したときにバーを動かす（iPhone の標準方式のとき）
-  const pulseMeter = (v) => { if (meter && meter.pulse) meter.pulse(v); };
-
-  // ---------- 高精度方式のマイク取り込み ----------
-  // 音声専用の流れで、マイクの音を2048個ずつまとめて画面側へ送る
-  const WORKLET_SRC = `class MojiCapture extends AudioWorkletProcessor {
-  constructor() { super(); this.buf = new Float32Array(2048); this.n = 0; }
-  process(inputs) {
-    const ch = inputs[0] && inputs[0][0];
-    if (ch) {
-      for (let i = 0; i < ch.length; i++) {
-        this.buf[this.n++] = ch[i];
-        if (this.n === 2048) { this.port.postMessage(this.buf, [this.buf.buffer]); this.buf = new Float32Array(2048); this.n = 0; }
+  let modelsP = null;
+  const loadModels = async () => {
+    if (crashedLast) { toast('前回は読み込みの途中で止まったので、軽い設定で読み込みます', 4000); crashedLast = false; }
+    let wP = Promise.resolve();
+    if (settings.model !== 'reazon' && !whisper.ready) {
+      const g = await gpuInfo();
+      if (g) {
+        const f16 = g.f16;
+        wP = loadWithFallback(whisper, [{
+          key: 'whisper|' + (f16 ? 'f16' : 'f32'), label: 'Whisper 大', mb: f16 ? 566 : 760,
+          msg: { model: 'onnx-community/whisper-large-v3-turbo', dtype: f16 ? { encoder_model: 'q4f16', decoder_model_merged: 'q4f16' } : { encoder_model: 'q4', decoder_model_merged: 'q4' } },
+        }]).catch(() => toast('Whisper 大を読み込めなかったので、日本語専用で清書します', 5000));
+      } else if (settings.model === 'large') toast('この端末では GPU を使えないので、日本語専用で清書します', 5000);
+    }
+    if (!reazon.ready) {
+      const r = (t) => ({ key: 'reazon|t' + t, label: '日本語専用', mb: 161, msg: { threads: t } });
+      const cands = window.crossOriginIsolated && MAX_THREADS > 1 ? [r(MAX_THREADS), r(1)] : [r(1)];
+      try {
+        await loadWithFallback(reazon, cands);
+      } catch (e) {
+        // 複数 CPU の仕組みが合わない端末では、仕組みを外して読み込み直す
+        if (window.crossOriginIsolated) {
+          localStorage.setItem('mojiokoshi.noCoi', '1');
+          localStorage.removeItem(K_BAD);
+          toast('この端末に合わせて設定を変え、ページを読み込み直します', 4000);
+          setTimeout(() => location.reload(), 2500);
+          throw new Error('reload');
+        }
+        throw e;
       }
     }
-    return true;
-  }
-}
-registerProcessor('moji-capture', MojiCapture);`;
-  const live = {
-    ctx: null, stream: null, proc: null, chunks: [], len: 0, voiceLen: 0, softLen: 0, silence: 0, noise: 0.005, target: null,
-    chunkId: 0, doneUpTo: -1, partialId: -1, partialBusy: false, lastPartial: 0,
+    renderMode();
+    await wP;
+    renderMode();
   };
-  const clearPartial = () => { interimEl.textContent = ''; live.partialId = -1; };
-  const voiceLevel = () => live.thr || Math.max(live.noise * 2.5, 0.004);
-
-  const joinChunks = () => {
-    const audio = new Float32Array(live.len);
-    let o = 0;
-    live.chunks.forEach((c) => { audio.set(c, o); o += c.length; });
-    return audio;
+  const ensureModels = () => modelsP || (modelsP = loadModels().catch((e) => { modelsP = null; throw e; }));
+  const renderMode = () => {
+    $('mode').textContent = useWhisper() ? '清書：Whisper 大' : reazon.ready ? '清書：日本語専用' : '';
   };
 
-  // 前後の無音を切る（声の前後0.3秒は残す）。処理する量が減り、無音で言葉をでっち上げることも減る
-  const trimSilence = (audio) => {
-    // 小さい声を切り落とさないよう、声の基準の半分で調べる
-    const frame = 320, thr = voiceLevel() * 0.5, keep = 16000 * 0.3; // 20ms ごとに調べる
-    let first = -1, last = -1;
-    for (let s = 0; s + frame <= audio.length; s += frame) {
-      if (rmsOf(audio, s, s + frame) > thr) { if (first < 0) first = s; last = s + frame; }
-    }
-    if (first < 0) return audio;
-    const s = Math.max(0, first - keep), e = Math.min(audio.length, last + keep);
-    return s === 0 && e === audio.length ? audio : audio.slice(s, e);
-  };
-
-  // 話している途中の音声を仮に文字にする（確定の処理を待たせないよう、手が空いていて、すぐ終わる見込みのときだけ）
-  const runPartial = () => {
-    const id = live.chunkId;
-    let audio = trimSilence(joinChunks());
-    // 日本語専用は、いま話している文（最後の文）だけを仮に文字にする（文をまたぐと抜けることがあるため）
-    if (whisper.cfg && whisper.cfg.kind === 'reazon') {
-      const parts = splitUtterances(audio, voiceLevel());
-      audio = parts[parts.length - 1].audio;
-    }
-    const sec = audio.length / 16000;
-    live.partialBusy = true;
-    live.lastPartial = Date.now();
-    let t0 = 0;
-    const p = whisper.chain.then(() => new Promise((resolve, reject) => {
-      const jid = ++whisper.seq;
-      t0 = Date.now();
-      whisper.jobs.set(jid, { resolve, reject });
-      whisper.worker.postMessage({ type: 'run', id: jid, audio, fast: true }, [audio.buffer]);
-    }));
-    whisper.chain = p.catch(() => {});
-    p.then((t) => {
-      noteJobTime(Date.now() - t0, sec);
-      // すでに確定した区切りの仮の文字は出さない
-      if (id <= live.doneUpTo || state !== 'recording') return;
-      const text = cleanText(t).replace(/。$/, '');
-      if (text) { showInterim(text + ' …'); live.partialId = id; diag.inc('灰色の文字(高精度)'); }
-    }).catch(() => {}).finally(() => { live.partialBusy = false; });
-  };
-
-  // last：録音を止めたときの最後の区切り
-  // 話の途中で長さの上限に達したときの切り目を探す。言葉の途中で切らないよう、
-  // 最後の0.3秒を除いた中で、いちばん後ろにある短い間（0.1秒以上の静かな所）の真ん中で切る。
-  // 間がなければ、最後の4秒のうちいちばん静かな0.1秒で切る
-  const findCut = (audio, thr) => {
-    const F = 320, n = Math.floor(audio.length / F), rs = new Float32Array(n);
-    for (let i = 0; i < n; i++) rs[i] = rmsOf(audio, i * F, (i + 1) * F);
-    const endF = n - 15, minF = 100; // 2秒より前では切らない
-    let run = 0;
-    for (let i = endF; i >= minF; i--) {
-      if (rs[i] <= thr) { run++; if (run >= 5 && (i === minF || rs[i - 1] > thr)) return (i + Math.floor(run / 2)) * F; }
-      else run = 0;
-    }
-    let best = -1, bv = Infinity;
-    for (let i = Math.max(minF, n - 200); i + 5 <= endF; i++) {
-      let s = 0; for (let k = 0; k < 5; k++) s += rs[i + k];
-      if (s < bv) { bv = s; best = i + 2; }
-    }
-    return best > 0 ? best * F : audio.length;
-  };
-
-  // last：録音を止めたときの最後の区切り。forced：長さの上限に達して区切るとき
-  const flushChunk = (last, forced) => {
-    if (!live.len) return;
-    let whole = joinChunks(), rest = null;
-    if (forced) {
-      const cut = findCut(whole, voiceLevel());
-      if (cut < whole.length) { rest = whole.slice(cut); whole = whole.slice(0, cut); }
-    }
-    const audio = trimSilence(whole);
-    // 小さい声（基準の半分を超える音）が0.8秒以上あれば、声ありとして文字にする
-    const voiced = live.voiceLen >= 16000 * 0.3 || live.softLen >= 16000 * 0.8;
-    // 話の途中で長さの上限に達して区切ったときは、文の途中とみて末尾を「、」にする
-    const cont = !last && live.silence < 16000 * 0.5;
-    const cid = live.chunkId++;
-    live.chunks = []; live.len = 0; live.voiceLen = 0; live.softLen = 0; live.silence = 0;
-    // 切り目より後ろは次の区切りに回す
-    if (rest && rest.length) { live.chunks = [rest]; live.len = rest.length; live.voiceLen = rest.length; live.softLen = rest.length; live.stamp = clockStamp(); }
-    if (!voiced) { if (live.partialId === cid) clearPartial(); return; }
-    const target = live.target, stamp = live.stamp;
-    const ft = Date.now(), fsec = audio.length / 16000;
-    transcribeSplit(audio, voiceLevel()).then((t) => {
-      const wait = (Date.now() - ft) / 1000;
-      diag.log(`確定 ${fsec.toFixed(1)}秒分 区切りから${wait.toFixed(1)}秒 ${cleanText(t).length}字`);
-      diag.max('区切りから確定まで最大(秒)', +wait.toFixed(1));
-      appendTo(target, t, stamp, cont);
-      live.doneUpTo = Math.max(live.doneUpTo, cid);
-      if (live.partialId <= cid) clearPartial();
-    }).catch((e) => toast('文字にできませんでした：' + e.message));
-  };
-
-  const startLive = async () => {
-    live.stream = await navigator.mediaDevices.getUserMedia({
-      // 端末の声の加工（雑音消し・音量合わせ・こだま消し）は声をゆがめることがあるので切る
-      audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 1 },
-    });
-    // 音声の準備が終わらないまま待ち続けないよう、5秒で区切る
-    const resumeOrFail = async (ctx) => {
-      if (ctx.state !== 'suspended') return;
-      await Promise.race([
-        ctx.resume(),
-        new Promise((_, reject) => setTimeout(() => reject(new Error('audio-timeout')), 5000)),
-      ]);
-      if (ctx.state === 'suspended') throw new Error('audio-timeout');
-    };
-    try {
-      await resumeOrFail(live.ctx);
-    } catch (e) {
-      live.stream.getTracks().forEach((t) => t.stop());
-      live.stream = null;
-      try { live.ctx.close(); } catch (_) {}
-      live.ctx = null; // 次に押したときに作り直す
-      throw e;
-    }
-    let src;
-    try {
-      src = live.ctx.createMediaStreamSource(live.stream);
-    } catch (e) {
-      // 16kHz の音声処理に対応していないブラウザでは、標準の設定で作り直す
-      try { live.ctx.close(); } catch (_) {}
-      live.ctx = new (window.AudioContext || window.webkitAudioContext)();
-      await resumeOrFail(live.ctx);
-      src = live.ctx.createMediaStreamSource(live.stream);
-    }
-    const rate = live.ctx.sampleRate;
-    live.rx = 0; live.rxStart = performance.now(); live.lastRx = live.rxStart;
-    live.frames = []; live.thr = 0; live.thrAt = 0; live.gain = 0;
-    const onPcm = (input) => {
-      // 動作の記録：届いた音の量と、画面の処理が止まって音の受け取りが遅れた回数
-      const now = performance.now();
-      live.rx += input.length;
-      if (now - live.lastRx > 300 + 1000 * input.length / rate) diag.inc('音の受け取りが0.3秒以上遅れた回数');
-      live.lastRx = now;
-      const raw = resample(input, rate);
-      // 直近15秒の 20ms ごとの音量（増幅する前）を覚えておく
-      for (let s = 0; s + 320 <= raw.length; s += 320) live.frames.push(rmsOf(raw, s, s + 320));
-      if (live.frames.length > 750) live.frames.splice(0, live.frames.length - 750);
-      if (live.frames.length >= 25 && now - live.thrAt > 500) {
-        const sorted = live.frames.slice().sort((a, b) => a - b);
-        // 音量をそろえる：iPhone は声の加工を切るとマイクの音がとても小さくなる（声が -40dB 以下）。
-        // 大きい方から5%の所が -20dB になるよう増幅する（最大200倍）。小さいままだと声を「無音」とみなして捨ててしまう
-        const g = Math.min(200, Math.max(1, 0.1 / Math.max(sorted[Math.floor(sorted.length * 0.95)], 1e-6)));
-        live.gain = live.gain ? live.gain * 0.6 + g * 0.4 : g;
-        diag.max('音量の増幅(最大・倍)', Math.round(live.gain));
-        // 雑音の大きさを、直近15秒の音量の下位10%から決める（ファイルのときと同じ考え方）。
-        // BGM のように音が途切れない場所でも、話の切れ目を見つけられるようにする
-        if (live.frames.length >= 100) live.thr = Math.max(0.004, sorted[Math.floor(sorted.length * 0.1)] * live.gain * 2.5);
-        live.thrAt = now;
-      }
-      const gain = live.gain || 1;
-      const pcm = gain === 1 ? raw : raw.map((v) => Math.max(-1, Math.min(1, v * gain)));
-      const rms = rmsOf(pcm);
-      showLevel(rms);
-      const isVoice = rms > voiceLevel();
-      if (!isVoice) live.noise = live.noise * 0.95 + rms * 0.05;
-      keepAudio(pcm);
-      if (!live.len) live.stamp = clockStamp();
-      live.chunks.push(pcm);
-      live.len += pcm.length;
-      if (isVoice) { live.voiceLen += pcm.length; live.silence = 0; } else live.silence += pcm.length;
-      if (rms > voiceLevel() * 0.5) live.softLen += pcm.length;
-      const sec = live.len / 16000, sil = live.silence / 16000;
-      // 処理の回数を減らすため、ある程度たまってから話の切れ目（0.6秒の無音）で区切る。
-      // 1回の処理が遅いときは、長めにためて処理が話す速さに追いつくようにする
-      const isReazon = whisper.cfg && whisper.cfg.kind === 'reazon';
-      const minSec = isReazon ? 6 : whisper.avgMs > 6000 ? 20 : 8;
-      // ReazonSpeech は長さに比例して時間がかかるので、短めに区切って確定を早める
-      const maxSec = isReazon ? 10 : 28;
-      // 1.5秒以上だまって、処理の待ちもないときは、たまった量にかかわらずすぐ区切る（話し終わりの文字を早く出す）
-      if ((sec >= minSec && sil >= 0.6)
-        || (sil >= 1.5 && live.voiceLen > 0 && whisper.queued === 0 && !live.partialBusy)) flushChunk();
-      else if (sec >= maxSec) flushChunk(false, true);
-      // 無音だけが長く続いたら捨てる
-      else if (!live.voiceLen && live.softLen < 16000 * 0.8 && sec >= 5) { live.chunks = []; live.len = 0; live.softLen = 0; live.silence = 0; }
-      // 途中の文字を仮に出す。確定待ちがあるとき・区切りが近いときは出さない。
-      // 間隔は1.5秒か、1回にかかる見込みの1.5倍の長いほう。
-      // Whisper は1回に4秒以上かかりそうなら出さない（確定の文字が遅れるため）。
-      // 日本語専用は最後の文（5秒まで）だけを処理して軽いので、遅い端末でも出す
-      else if (!live.partialBusy && whisper.queued === 0 && live.voiceLen >= 16000 * 0.6
-        && !(sec >= minSec - 0.5 && sil >= 0.2)) {
-        const est = estimateMs(isReazon ? Math.min(sec, 5) : sec);
-        if ((isReazon || est <= 4000) && Date.now() - live.lastPartial > Math.max(1500, est * 1.5)) runPartial();
-      }
-    };
-    // 音は音声専用の流れ（AudioWorklet）で受け取る。画面の処理が重くても音を取りこぼさない。
-    // 使えないブラウザでは、これまでの方法（ScriptProcessor）にする
-    let proc = null;
-    try {
-      if (!live.ctx.audioWorklet || typeof AudioWorkletNode === 'undefined') throw new Error('no-worklet');
-      if (!live.ctx.mojiWorklet) {
-        const url = URL.createObjectURL(new Blob([WORKLET_SRC], { type: 'text/javascript' }));
-        try {
-          await Promise.race([
-            live.ctx.audioWorklet.addModule(url),
-            new Promise((_, reject) => setTimeout(() => reject(new Error('worklet-timeout')), 3000)),
-          ]);
-        } finally { URL.revokeObjectURL(url); }
-        live.ctx.mojiWorklet = true;
-      }
-      proc = new AudioWorkletNode(live.ctx, 'moji-capture', { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [1] });
-      proc.port.onmessage = (e) => onPcm(e.data);
-      live.capture = 'AudioWorklet';
-    } catch (e) {
-      proc = live.ctx.createScriptProcessor(rate <= 16000 ? 2048 : 4096, 1, 1);
-      proc.onaudioprocess = (ev) => onPcm(new Float32Array(ev.inputBuffer.getChannelData(0)));
-      live.capture = 'ScriptProcessor';
-    }
-    diag.log(`高精度 録音開始 受け取り方=${live.capture} ${rate}Hz`);
-    src.connect(proc);
-    proc.connect(live.ctx.destination);
-    live.src = src;
-    live.proc = proc;
-  };
-
-  // ---------- 録音の保存（高精度のとき。あとで WAV に書き出して、PC の Whisper 大で清書できる） ----------
-  // 端末の中（IndexedDB）に、10秒ごとに 16kHz・16bit で足していく。外には送らない
+  // ---------- 録音の保存（端末の中の IndexedDB。外には送らない） ----------
+  // 16kHz・16bit・モノラルで、記録ごとに `記録id:0000001` の形のキーで順に足していく
   let audioDBp = null;
   const audioDB = () => audioDBp || (audioDBp = new Promise((res, rej) => {
     const q = indexedDB.open('mojiokoshi-audio', 1);
@@ -1388,485 +829,466 @@ registerProcessor('moji-capture', MojiCapture);`;
     });
   };
   const audioRange = (id) => IDBKeyRange.bound(id + ':', id + ';');
-  const recBuf = { parts: [], len: 0 };
-  const keepAudio = (pcm) => {
-    if (!settings.keepAudio || !live.target) return;
-    recBuf.parts.push(pcm); recBuf.len += pcm.length;
-    if (recBuf.len >= 16000 * 10) flushAudio();
-  };
-  const flushAudio = () => {
-    const r = live.target;
-    if (!recBuf.len || !r) return;
-    const a = new Int16Array(recBuf.len);
-    let o = 0;
-    for (const c of recBuf.parts) for (let i = 0; i < c.length; i++) a[o++] = Math.max(-32768, Math.min(32767, Math.round(c[i] * 32767)));
-    recBuf.parts = []; recBuf.len = 0;
-    r.audioSeq = (r.audioSeq || 0) + 1;
-    r.audioSec = (r.audioSec || 0) + a.length / 16000;
+  const keyOf = (r, seq) => r.id + ':' + String(seq).padStart(7, '0');
+  // まだ清書に使っていない録音はメモリにも持つ（端末に保存できなかったときも清書できるように）
+  const memChunks = new Map();
+  let saveWarned = false;
+  const putChunk = (r, a) => {
+    r.audioSeq += 1;
+    r.audioLen += a.length;
+    r.duration = r.audioLen / SR;
     touch(r);
-    const key = r.id + ':' + String(r.audioSeq).padStart(7, '0');
+    const key = keyOf(r, r.audioSeq);
+    memChunks.set(key, a);
     audioTx('readwrite', (st) => st.put(a.buffer, key)).catch(() => {
-      if (!flushAudio.warned) { flushAudio.warned = true; toast('録音を端末に残せませんでした（空きが足りない可能性があります）。文字おこしは続けます', 5000); }
+      diag.inc('録音を保存できなかった回数');
+      if (!saveWarned) { saveWarned = true; toast('録音を端末に保存できませんでした（空きが足りない可能性があります）。清書は続けます', 6000); }
     });
   };
-  const deleteAudio = (id) => audioTx('readwrite', (st) => st.delete(audioRange(id))).catch(() => {});
-  // 書き出し：WAV（16kHz・16bit・モノラル）にまとめる
-  const exportAudio = async () => {
-    let parts = [];
-    try { parts = await audioTx('readonly', (st) => st.getAll(audioRange(current.id))); } catch (e) {}
-    if (!parts || !parts.length) return toast('この記録には録音が残っていません（高精度で「録音も端末に残す」にしたときだけ残ります）', 4500);
-    const n = parts.reduce((s, p) => s + p.byteLength, 0);
-    const h = new DataView(new ArrayBuffer(44));
-    const w = (o, s) => [...s].forEach((c, i) => h.setUint8(o + i, c.charCodeAt(0)));
-    w(0, 'RIFF'); h.setUint32(4, 36 + n, true); w(8, 'WAVEfmt '); h.setUint32(16, 16, true); h.setUint16(20, 1, true); h.setUint16(22, 1, true);
-    h.setUint32(24, 16000, true); h.setUint32(28, 32000, true); h.setUint16(32, 2, true); h.setUint16(34, 16, true); w(36, 'data'); h.setUint32(40, n, true);
-    const safe = (current.title || '録音').replace(/[\\/:*?"<>|]/g, '_');
-    const file = new File([h.buffer, ...parts], safe + '.wav', { type: 'audio/wav' });
-    if (IS_MOBILE && navigator.canShare && navigator.canShare({ files: [file] })) {
-      try { await navigator.share({ files: [file] }); } catch (e) { if (e.name !== 'AbortError') toast('書き出せませんでした'); }
-      return;
-    }
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(file); a.download = file.name; a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  const getChunk = async (key) => {
+    const m = memChunks.get(key);
+    if (m) return m;
+    try { const b = await audioTx('readonly', (st) => st.get(key)); return b ? new Int16Array(b) : null; } catch (e) { return null; }
+  };
+  const deleteAudio = (r) => {
+    [...memChunks.keys()].forEach((k) => { if (k.startsWith(r.id + ':')) memChunks.delete(k); });
+    return audioTx('readwrite', (st) => st.delete(audioRange(r.id))).catch(() => {});
   };
 
-  const stopLive = () => {
-    if (live.proc) {
-      live.proc.onaudioprocess = null;
-      if (live.proc.port) live.proc.port.onmessage = null;
-      try { live.proc.disconnect(); live.src.disconnect(); } catch (e) {}
-      // 動作の記録：録音していた時間に対して届いた音の割合（100% 近ければ取りこぼしなし）
-      const el = (performance.now() - live.rxStart) / 1000;
-      if (el > 1 && live.ctx) diag.log(`高精度 録音停止 ${el.toFixed(0)}秒 音の受け取り${(100 * live.rx / (el * live.ctx.sampleRate)).toFixed(1)}%`);
-      // 入ってきた音の大きさ（増幅する前。声の大きい所＝上位5%、静かな所＝下位10%）と、増幅の倍率
-      if (live.frames && live.frames.length >= 25) {
-        const so = live.frames.slice().sort((x, y) => x - y), db = (v) => (20 * Math.log10(Math.max(v, 1e-7))).toFixed(0);
-        diag.log(`高精度 入ってきた音 声 ${db(so[Math.floor(so.length * 0.95)])}dB 静か ${db(so[Math.floor(so.length * 0.1)])}dB 増幅 ${Math.round(live.gain || 1)}倍`);
-      }
-    }
-    if (live.stream) live.stream.getTracks().forEach((t) => t.stop());
-    live.proc = null; live.src = null; live.stream = null;
-    flushChunk(true);
-    flushAudio();
-    showLevel(0);
-    // マイクの準備を閉じる（開いたままだと標準の音声認識とマイクを取り合う）。次に押したときに作り直す
-    closeLiveCtx();
-  };
-  const closeLiveCtx = () => {
-    if (!live.ctx) return;
-    try { live.ctx.close(); } catch (e) {}
-    live.ctx = null;
-  };
-
-  // ---------- 録音（端末の標準の音声認識） ----------
-  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-  const recBtn = $('recBtn'), stopBtn = $('stopBtn'), resumeBtn = $('resumeBtn');
-  let recog = null, state = 'idle', wakeLock = null, tick = null, startedAt = 0, baseDur = 0, pendingInterim = '';
-  let restartTries = 0, starting = false;
-
-  const requestWakeLock = async () => {
-    try { if ('wakeLock' in navigator) wakeLock = await navigator.wakeLock.request('screen'); } catch (e) {}
-  };
-  const releaseWakeLock = () => { try { wakeLock && wakeLock.release(); } catch (e) {} wakeLock = null; };
-
-  const startTimer = () => {
-    startedAt = Date.now();
-    baseDur = current.duration;
-    tick = setInterval(() => {
-      current.duration = baseDur + (Date.now() - startedAt) / 1000;
-      $('timer').textContent = fmtDur(current.duration);
-    }, 500);
-  };
-  const stopTimer = () => {
-    if (tick) {
-      clearInterval(tick);
-      tick = null;
-      current.duration = baseDur + (Date.now() - startedAt) / 1000;
-      $('timer').textContent = fmtDur(current.duration);
-      persist();
-    }
-  };
-
-  const setStatus = (html) => { statusEl.innerHTML = html; };
-  const render = () => {
-    recBtn.classList.toggle('recording', state === 'recording');
-    recBtn.textContent = starting ? '準備中…' : state === 'recording' ? '‖ 一時停止' : state === 'paused' ? '● 再開' : '● 録音開始';
-    recBtn.disabled = starting || fileBusy;
-    stopBtn.classList.toggle('hidden', state === 'idle');
-    if (busyText) setStatus((state === 'recording' ? '<span class="dot"></span>' : '') + busyText);
-    else setStatus(state === 'recording' ? '<span class="dot"></span>聞き取り中…'
-      : state === 'paused' ? '一時停止中' : 'ボタンを押して話してください');
-    if (state !== 'recording') interimEl.textContent = '';
-  };
-
-  const commitInterim = () => {
-    if (pendingInterim) { appendTo(current, pendingInterim); pendingInterim = ''; }
-    interimEl.textContent = '';
-  };
-
-  // 標準方式の文字抜け対策に使う
-  let lastFinal = '', lastFinalAt = 0, lastResultAt = 0, recogEndAt = 0;
-  let recogStarted = false, recogHeard = false, recogWatch = 0, lastErrToast = 0;
-  const norm = (s) => s.replace(/[\s、。，．,.？！?!]/g, '');
-  // 途中の文字が「作り直された」か：前が4字以上あり、新しい文字が半分未満に縮み、書き出しも違う
-  // （言い直しの修正は長さがあまり変わらず、書き出しも同じことが多いので区別できる）
-  const isRewrite = (prev, next) => {
-    const a = norm(prev), b = norm(next);
-    if (a.length < 4 || b.length >= a.length * 0.5) return false;
-    return a.slice(0, 2) !== b.slice(0, 2);
-  };
-
-  // 端末の音声認識を始める。始められなかったら少し待って試し直す（最初の開始も、切れた後の再開も同じ）
-  let recogOn = false, recogAct = 0, recogAsk = 0, recogDog = 0;
-  const startRecog = () => {
-    const retry = () => {
-      if (state !== 'recording' || recogOn) return;
-      try {
-        recog.start();
-      } catch (e) {
-        restartTries++;
-        if (restartTries <= 20) setTimeout(retry, Math.min(1000, 100 * restartTries));
-        else setStatus('聞き取りが止まりました。一時停止して、もう一度始めてください');
-      }
-    };
-    recogAsk = Date.now();
-    retry();
-  };
-  // 見張り：iPhone は、再開の命令が通ったように見えて始まらないことや、動いたまま何も届かなくなることがある。
-  // 始まらないまま8秒、または30秒なにも届かないときは、止めて始め直す（作り直すとボタン操作なしでは動かないことがあるので、同じものを使う）。
-  // この端末で開始の合図が一度も来ていないときは、合図が来ない端末とみて、始まらない見張りはしない
-  const watchRecog = () => {
-    clearInterval(recogDog);
-    // iPhone は画面に触れずに始め直すと声が届かないので、見張りはせず「タップで続ける」に任せる
-    if (IS_IOS) return;
-    recogDog = setInterval(() => {
-      if (state !== 'recording' || engine() === 'whisper') { clearInterval(recogDog); return; }
-      const now = Date.now(), last = Math.max(recogAct, recogAsk);
-      const stuckStart = recogStarted && !recogOn && recogAsk && now - last > 8000;
-      const silent = recogOn && now - last > 30000;
-      if (!stuckStart && !silent) return;
-      diag.log(stuckStart ? '標準 始まらないので始め直し' : '標準 30秒届かないので始め直し');
-      diag.inc('標準 見張りで始め直した回数');
-      recogAsk = now;
-      if (silent) { try { recog.abort(); } catch (_) {} return; } // 切れた知らせのあとで、いつもどおり再開する
-      try { recog.abort(); } catch (_) {}
-      recogOn = false;
-      restartTries = 0;
-      setTimeout(startRecog, 300);
-    }, 1000);
-  };
-
-  const startRec = async () => {
-    if (starting) return;
-    if (engine() === 'whisper') {
-      starting = true;
-      render();
-      // iPhone では押した直後に音声の準備をしないと音が取れない
-      if (!live.ctx) {
-        const AC = window.AudioContext || window.webkitAudioContext;
-        try { live.ctx = new AC({ sampleRate: 16000 }); } catch (e) { live.ctx = new AC(); }
-      }
-      live.ctx.resume();
-      try {
-        await ensureWhisper();
-        live.target = current;
-        await startLive();
-      } catch (e) {
-        starting = false;
-        if (e.name === 'NotAllowedError') toast('マイクの使用が許可されていません。設定でマイクを許可してください', 4000);
-        else if (e.message === 'audio-timeout') toast('マイクの準備ができませんでした。もう一度「録音開始」を押してください', 4000);
-        render();
-        return;
-      }
-      starting = false;
-      renderMode();
-    } else {
-      restartTries = 0;
-      // 高精度で使ったマイクの準備が残っていると、標準の音声認識とマイクを取り合うので閉じる
-      closeLiveCtx();
-      startMeter();
-    }
-    state = 'recording';
-    diag.log('録音開始 ' + (engine() === 'whisper' ? '高精度' : '標準'));
-    startTimer();
-    requestWakeLock();
-    render();
-    if (engine() !== 'whisper') {
-      recogStarted = false;
-      recogHeard = false;
-      startRecog();
-      watchRecog();
-      // 3秒たっても音声認識が始まらなければ、画面で知らせる
-      clearTimeout(recogWatch);
-      recogWatch = setTimeout(() => {
-        if (state === 'recording' && engine() !== 'whisper' && !recogStarted && !recogHeard) {
-          diag.log('標準 3秒たっても始まらない');
-          setStatus('音声認識が始まりません。一時停止してもう一度押すか、設定で高精度に切り替えてください');
+  // 保存した録音を前から順に読む（skip：ここより前は読み飛ばす・サンプル数）
+  class AudioReader {
+    constructor(r, skip) { this.r = r; this.seq = 0; this.read = 0; this.skip = skip; this.buf = new Float32Array(0); }
+    // 手元の音声が n サンプル以上になるまで読む。録音中なら続きが保存されるのを待ち、録音が終わっていればあるだけ読む
+    async fill(n, isLive, isCancel) {
+      while (this.buf.length < n) {
+        if (isCancel()) return;
+        if (this.seq >= this.r.audioSeq) {
+          if (!isLive()) return;
+          await sleep(400);
+          continue;
         }
-      }, 3000);
+        const key = keyOf(this.r, ++this.seq);
+        const c = await getChunk(key);
+        memChunks.delete(key);
+        if (!c) { diag.inc('読めなかった録音の区切り'); continue; }
+        let f = toF32(c);
+        const s = this.read;
+        this.read += f.length;
+        if (this.read <= this.skip) continue;
+        if (s < this.skip) f = f.subarray(this.skip - s);
+        this.buf = joinF32([this.buf, f], this.buf.length + f.length);
+      }
     }
-  };
-  const halt = () => {
-    resumeBtn.classList.add('hidden');
-    if (engine() === 'whisper') stopLive();
-    else {
-      try { recog.stop(); } catch (e) {}
-      commitInterim();
-      stopMeter();
-    }
-    stopTimer();
-    releaseWakeLock();
-  };
-  const pauseRec = () => { state = 'paused'; halt(); render(); };
-  const endRec = () => {
-    if (state === 'recording') halt();
-    diag.log('録音終了');
-    flushPersist();
-    state = 'idle';
-    render();
-    toast('記録を保存しました');
-  };
-  const stopIfActive = () => { if (state !== 'idle') endRec(); };
-
-  if (!SR) {
-    $('unsupported').classList.remove('hidden');
-  } else {
-    // 音声認識を作る（タップで続けるときに作り直す。古いものの知らせは無視する）
-    const setupRecog = () => {
-    const r = recog = new SR();
-    recog.lang = 'ja-JP';
-    recog.continuous = true;
-    recog.interimResults = true;
-    recog.maxAlternatives = 1;
-
-    recog.onstart = (e) => {
-      if (r !== recog) return;
-      recogAct = Date.now();
-      recogOn = true;
-      recogStarted = true;
-      restartTries = 0;
-      diag.inc('標準 開始の回数');
-      if (recogEndAt) {
-        const gap = Date.now() - recogEndAt;
-        diag.inc('標準 再開までの合計(秒)', gap / 1000);
-        diag.max('標準 再開まで最大(秒)', +(gap / 1000).toFixed(2));
-        recogEndAt = 0;
-      }
-      if (state === 'recording') setStatus('<span class="dot"></span>聞き取り中…');
-    };
-    // iPhone の標準方式では、声を拾った・文字が来たときにメーターを動かす
-    recog.onaudiostart = () => { if (r === recog) diag.inc('標準 マイクの音が届き始めた'); };
-    recog.onsoundstart = () => { recogAct = Date.now(); diag.inc('標準 音を拾った'); pulseMeter(30); };
-    recog.onspeechstart = () => { recogAct = Date.now(); diag.inc('標準 声を拾った'); pulseMeter(45); };
-    recog.onresult = (e) => {
-      if (r !== recog) return;
-      recogAct = Date.now();
-      recogOn = true; // 開始の合図が来ない端末でも、文字が届けば動いているとみる
-      resumeBtn.classList.add('hidden');
-      restartTries = 0;
-      pulseMeter(70 + Math.random() * 30);
-      const now = Date.now();
-      let interim = '', gotFinal = false, finals = [];
-      if (!recogHeard) { recogHeard = true; diag.log('標準 最初の文字が届いた'); }
-      // 確定した文字は、今回変わった所（resultIndex 以降）だけ足す
-      for (let i = e.resultIndex; i < e.results.length; i++) {
-        const r = e.results[i];
-        if (!r.isFinal) continue;
-        gotFinal = true;
-        const t = (r[0] && r[0].transcript) || '';
-        // iPhone は同じ確定の文字を2回送ってくることがあるので、続けて同じものは足さない
-        if (norm(t).length >= 4 && norm(t) === lastFinal && now - lastFinalAt < 3000) { diag.inc('標準 重複して届いた確定'); continue; }
-        if (norm(t)) { lastFinal = norm(t); lastFinalAt = now; }
-        diag.inc('標準 確定の回数');
-        finals.push(t);
-      }
-      // 確定前の文字は、前の方の結果も含めて全部つなぐ（iPhone は前の方を確定しないまま残すことがある）
-      for (let i = 0; i < e.results.length; i++) {
-        const r = e.results[i];
-        if (!r.isFinal && r[0]) interim += r[0].transcript;
-      }
-      diag.inc('標準 途中の文字が届いた回数');
-      // iPhone は確定の合図を、中身が空や一部だけで送ってくることがある。
-      // 確定と途中の文字を合わせても、灰色だった文字の半分に満たないときは、灰色だった文字を捨てずに残す
-      if (gotFinal && pendingInterim) {
-        const p = norm(pendingInterim), f = norm(finals.join(''));
-        if (norm(finals.join('') + interim).length < p.length * 0.5) {
-          diag.log(`標準 確定が空・短い（${f.length}字）ので灰色の${p.length}字を残した`);
-          diag.inc('標準 確定が空・短いので灰色の文字を残した回数');
-          if (!f || p.includes(f)) finals = [pendingInterim];
-          else finals.unshift(pendingInterim);
-        }
-      }
-      finals.forEach((t) => appendTo(current, t));
-      if (gotFinal) pendingInterim = '';
-      // iPhone は確定しないまま、間があくと途中の文字を消して最初から作り直すことがある。
-      // そのときは、消される前の文字を先に確定して残す
-      if (pendingInterim && interim && !gotFinal && now - lastResultAt >= 1000 && isRewrite(pendingInterim, interim)) {
-        diag.log(`標準 作り直しを検出 前の${norm(pendingInterim).length}字を残した`);
-        diag.inc('標準 作り直しから残した回数');
-        appendTo(current, pendingInterim);
-        pendingInterim = '';
-      }
-      // 確定なしで途中の文字が空になったときは、前の文字を消さずに持っておく
-      if (interim || gotFinal) pendingInterim = interim;
-      lastResultAt = now;
-      showInterim(pendingInterim);
-    };
-    recog.onerror = (e) => {
-      if (r !== recog) return;
-      diag.inc('標準 エラー ' + e.error);
-      diag.log('標準 エラー ' + e.error);
-      if (e.error === 'not-allowed' || e.error === 'service-not-allowed') {
-        state = 'idle';
-        stopTimer();
-        stopMeter();
-        releaseWakeLock();
-        render();
-        toast('マイクの使用が許可されていません。設定でマイクを許可してください', 4000);
-      } else if (e.error === 'network') {
-        setStatus('通信が切れました。再開を試みています…');
-      } else if (e.error !== 'no-speech' && e.error !== 'aborted' && Date.now() - lastErrToast > 10000) {
-        // 理由が分かるよう画面に出す（同じ知らせが続かないよう10秒あける）
-        lastErrToast = Date.now();
-        toast(e.error === 'audio-capture'
-          ? 'マイクの音が取れません。ほかのアプリがマイクを使っていないか確かめるか、設定で高精度に切り替えてください'
-          : `音声認識が止まりました（${e.error}）。続くときは設定で高精度に切り替えてください`, 5000);
-      }
-    };
-    // 端末の音声認識は、区切りや無音で勝手に止まる。録音中なら、確定前の文字を残してすぐ再開する
-    recog.onend = (e) => {
-      if (r !== recog) return;
-      recogOn = false;
-      recogEndAt = Date.now();
-      diag.inc('標準 切れた回数');
-      if (pendingInterim) diag.inc('標準 切れたときに確定前の文字を残した回数');
-      diag.log(`標準 切れた${pendingInterim ? `（確定前の${norm(pendingInterim).length}字を残す）` : ''}`);
-      commitInterim();
-      if (state !== 'recording') return;
-      setStatus('<span class="dot"></span>再開中…');
-      startRecog();
-      // iPhone は、画面に触れずに再開した聞き取りには声が届かないことがある。文字が届くまで「タップで続ける」を出す
-      if (IS_IOS) resumeBtn.classList.remove('hidden');
-    };
-    };
-    setupRecog();
-    // タップで続ける：画面に触れた操作の中で作り直して始める（iPhone はこうすると声が届く）
-    resumeBtn.onclick = () => {
-      resumeBtn.classList.add('hidden');
-      if (state !== 'recording' || engine() === 'whisper') return;
-      diag.inc('標準 タップで続けた回数');
-      commitInterim();
-      const old = recog;
-      setupRecog();
-      try { old.abort(); } catch (_) {}
-      recogOn = false;
-      restartTries = 0;
-      recogAsk = Date.now();
-      try { recog.start(); } catch (e) { startRecog(); }
-    };
+    take(n) { const a = this.buf.slice(0, n); this.buf = this.buf.slice(n); return a; }
   }
 
-  recBtn.onclick = () => (state === 'recording' ? pauseRec() : startRec());
-  stopBtn.onclick = endRec;
-  document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible' && state === 'recording') requestWakeLock();
-  });
+  // ---------- 清書（保存した録音を、区切りごとに正確なモデルで文字にする） ----------
+  const fin = { tasks: [], running: false, cancel: false, r: null };
+  const isLiveRec = (r) => rec.r === r && state === 'recording';
+  const queueFinal = (r) => {
+    if (!fin.tasks.includes(r)) fin.tasks.push(r);
+    runFinal();
+  };
+  const runFinal = async () => {
+    if (fin.running) return;
+    fin.running = true;
+    while (fin.tasks.length) {
+      const r = fin.tasks[0];
+      fin.r = r; fin.cancel = false;
+      render();
+      let failed = false;
+      try { await finalize(r); }
+      catch (e) {
+        failed = true;
+        if (!/^(cancel|reload)$/.test(e.message)) { diag.log('清書エラー ' + e.message); toast('清書できませんでした：' + e.message, 6000); }
+      }
+      // 清書を終えた直後に同じ記録の録音が始まっていたら、続けて清書する
+      if (failed || !isLiveRec(r)) fin.tasks.shift();
+    }
+    fin.running = false; fin.r = null;
+    flushPersist();
+    render();
+  };
+  // 日本語専用の清書：文に分け、候補を4つ残す探し方で1つずつ文字にしてつなぐ
+  const reazonFinal = async (piece, thr) => {
+    const parts = splitUtterances(piece, thr);
+    const texts = await Promise.all(parts.map((p) => reazon.run(p.audio, { beam: 4 }, 1)));
+    let out = '', gap = 0;
+    texts.forEach((t, i) => {
+      t = (t || '').trim();
+      if (t) {
+        if (out && settings.punct) out += sentenceSep(out, gap);
+        out += t;
+        gap = 0;
+      }
+      gap += parts[i].gap;
+    });
+    return out;
+  };
+  const finalize = async (r) => {
+    await ensureModels();
+    const isW = useWhisper();
+    renderMode();
+    // 区切りの長さ：Whisper は 20〜28秒、日本語専用は 15〜25秒。その間のいちばん静かな所で切る
+    const MIN = isW ? 20 : 15, MAX = isW ? 28 : 25;
+    const reader = new AudioReader(r, r.doneLen);
+    const t0 = Date.now();
+    for (;;) {
+      await reader.fill(MAX * SR, () => isLiveRec(r), () => fin.cancel);
+      if (fin.cancel) throw new Error('cancel');
+      const buf = reader.buf;
+      if (!buf.length) break;
+      const last = buf.length < MAX * SR;
+      const cut = last ? buf.length : quietCut(buf, MIN, MAX);
+      const thr = noiseThreshold(buf);
+      const cont = !last && quietAround(buf, cut, thr) < 0.8 * SR;
+      const piece = reader.take(cut);
+      const start = r.doneLen;
+      // 声らしい音（0.3秒以上）がなければ文字にしない（無音から言葉をでっち上げるのを防ぐ）
+      const fr = frameRms(piece);
+      let voiced = 0;
+      for (let i = 0; i < fr.length; i++) if (fr[i] > thr) voiced++;
+      let text = '';
+      const ft = Date.now();
+      if (voiced >= 15) text = isW ? await whisper.run(piece, {}, 1) : await reazonFinal(piece, thr);
+      diag.log(`清書 ${(cut / SR).toFixed(1)}秒分 ${((Date.now() - ft) / 1000).toFixed(1)}秒 ${cleanText(text).length}字`);
+      appendTo(r, text, `[${fmtDur(start / SR)}] `, cont);
+      r.doneLen = start + cut;
+      touch(r);
+      renderDraft();
+      render();
+    }
+    // 読めなかった区切りがあっても、最後まで済んだことにする
+    r.doneLen = Math.max(r.doneLen, r.audioLen);
+    touch(r);
+    diag.log(`清書おわり ${((Date.now() - t0) / 1000).toFixed(0)}秒`);
+    renderDraft();
+  };
 
-  // ---------- 音声ファイルの文字おこし（端末の中のモデル） ----------
-  let fileBusy = false, fileCancel = false;
-  const fileBox = $('fileBox'), fileText = $('fileText'), fileBar = $('fileBar');
+  // ---------- 録音（マイクの取り込み・音量の自動調整・下書き） ----------
+  // 音声専用の流れで、マイクの音を2048個ずつまとめて画面側へ送る
+  const WORKLET_SRC = `class MojiCapture extends AudioWorkletProcessor {
+  constructor() { super(); this.buf = new Float32Array(2048); this.n = 0; }
+  process(inputs) {
+    const ch = inputs[0] && inputs[0][0];
+    if (ch) {
+      for (let i = 0; i < ch.length; i++) {
+        this.buf[this.n++] = ch[i];
+        if (this.n === 2048) { this.port.postMessage(this.buf, [this.buf.buffer]); this.buf = new Float32Array(2048); this.n = 0; }
+      }
+    }
+    return true;
+  }
+}
+registerProcessor('moji-capture', MojiCapture);`;
+  const rec = { r: null, ctx: null, stream: null, src: null, proc: null, drafts: [], partial: '' };
+  let state = 'idle', wakeLock = null, tick = null, fileBusy = false;
+  const recBtn = $('recBtn'), stopBtn = $('stopBtn');
+  const meterBar = $('meterBar');
+  const showLevel = (rms) => { meterBar.style.width = Math.min(100, Math.sqrt(rms) * 260) + '%'; };
+
+  // 下書きの表示：清書が済んだ所の下書きは消す
+  const renderDraft = () => {
+    const r = rec.r;
+    if (r) rec.drafts = rec.drafts.filter((d) => (d.start + d.end) / 2 > r.doneLen);
+    if (!r || r !== current) { draftEl.textContent = ''; return; }
+    let t = rec.drafts.map((d) => d.text || '…').join('');
+    if (state === 'recording' && rec.partial) t += rec.partial + '…';
+    draftEl.textContent = t.length > 400 ? '…' + t.slice(-400) : t;
+    draftEl.scrollTop = draftEl.scrollHeight;
+  };
+
+  const newUtt = (start) => ({ start, chunks: [], len: 0, voice: 0, sil: 0 });
+  // 話のまとまりを下書きにする（forced：長くなりすぎたので途中で切る）
+  const endUtt = (forced) => {
+    const u = rec.utt;
+    let audio = joinF32(u.chunks, u.len), rest = null;
+    if (forced) {
+      const cut = findCut(audio, rec.thr);
+      if (cut < audio.length) { rest = audio.slice(cut); audio = audio.slice(0, cut); }
+    }
+    const end = u.start + audio.length;
+    rec.utt = newUtt(end);
+    if (rest) { rec.utt.chunks = [rest]; rec.utt.len = rest.length; rec.utt.voice = rest.length; }
+    rec.partial = '';
+    rec.partialAt = Date.now();
+    if (u.voice < 0.25 * SR) { renderDraft(); return; }
+    const d = { start: u.start, end, text: '' };
+    rec.drafts.push(d);
+    // 下書きが追いつかないほどたまったら、その分は清書を待つ
+    if (reazon.ready && reazon.pending(0) > 6) { d.text = '…'; diag.inc('下書きを省いた件数'); renderDraft(); return; }
+    const t0 = Date.now();
+    reazon.run(trimSilence(audio, rec.thr), { beam: 1 }, 0).then((t) => {
+      d.text = cleanText(t);
+      diag.max('話し終わりから下書きまで最大(秒)', +((Date.now() - t0) / 1000).toFixed(1));
+      renderDraft();
+    }).catch(() => {});
+    renderDraft();
+  };
+  // 話している途中のまとまりを仮に文字にする（手が空いているときだけ）
+  const runPartial = () => {
+    const u = rec.utt, start = u.start;
+    rec.partialAt = Date.now();
+    reazon.run(trimSilence(joinF32(u.chunks, u.len), rec.thr), { beam: 1 }, 0).then((t) => {
+      if (rec.utt.start !== start || state !== 'recording') return;
+      rec.partial = cleanText(t).replace(/。$/, '');
+      renderDraft();
+    }).catch(() => {});
+  };
+  const feedDraft = (pcm) => {
+    const u = rec.utt;
+    const v = rmsOf(pcm) > rec.thr;
+    u.chunks.push(pcm);
+    u.len += pcm.length;
+    if (v) { u.voice += pcm.length; u.sil = 0; } else u.sil += pcm.length;
+    if (u.voice && u.sil >= 0.5 * SR && u.len >= 1 * SR) endUtt(false);
+    else if (u.len >= 12 * SR) endUtt(true);
+    else if (!u.voice && u.len >= 2 * SR) rec.utt = newUtt(rec.base + rec.pos); // 無音だけなら下書きにしない（録音には残っている）
+    else if (u.voice >= 0.5 * SR && reazon.idle() && Date.now() - rec.partialAt > 1500) runPartial();
+  };
+  const flushSave = () => {
+    if (!rec.save || !rec.save.len || !rec.r) return;
+    const a = new Int16Array(rec.save.len);
+    let o = 0;
+    for (const c of rec.save.parts) for (let i = 0; i < c.length; i++) a[o++] = Math.max(-32768, Math.min(32767, Math.round(c[i] * 32767)));
+    rec.save = { parts: [], len: 0 };
+    putChunk(rec.r, a);
+  };
+  const onPcm = (input) => {
+    if (state !== 'recording') return;
+    const now = performance.now();
+    rec.rx += input.length;
+    if (now - rec.lastRx > 300 + 1000 * input.length / rec.rate) diag.inc('音の受け取りが0.3秒以上遅れた回数');
+    rec.lastRx = now;
+    const raw = resample(input, rec.rate);
+    // 直近15秒の 20ms ごとの音量（増幅する前）から、増幅の倍率と声の基準を決める
+    for (let s = 0; s + 320 <= raw.length; s += 320) rec.frames.push(rmsOf(raw, s, s + 320));
+    if (rec.frames.length > 750) rec.frames.splice(0, rec.frames.length - 750);
+    if (rec.frames.length >= 25 && now - rec.thrAt > 500) {
+      const so = rec.frames.slice().sort((a, b) => a - b);
+      const g = gainFor(so);
+      rec.gain = rec.gain ? rec.gain * 0.6 + g * 0.4 : g;
+      if (rec.frames.length >= 100) rec.thr = Math.max(0.004, pct(so, 0.1) * rec.gain * 2.5);
+      rec.thrAt = now;
+      diag.max('音量の増幅(最大・倍)', Math.round(rec.gain));
+    }
+    const gain = rec.gain || 1;
+    const pcm = gain === 1 ? raw : raw.map((v) => Math.max(-1, Math.min(1, v * gain)));
+    showLevel(rmsOf(pcm));
+    rec.save.parts.push(pcm);
+    rec.save.len += pcm.length;
+    if (rec.save.len >= 5 * SR) flushSave();
+    rec.pos += pcm.length;
+    feedDraft(pcm);
+  };
+
+  // 音声の準備が終わらないまま待ち続けないよう、5秒で区切る
+  const resumeOrFail = async (ctx) => {
+    if (ctx.state !== 'suspended') return;
+    await Promise.race([ctx.resume(), sleep(5000)]);
+    if (ctx.state === 'suspended') throw new Error('音声の準備ができませんでした');
+  };
+  const startCapture = async (ctx) => {
+    const stream = await navigator.mediaDevices.getUserMedia({
+      // 端末の声の加工（雑音消し・音量合わせ・こだま消し）は声をゆがめることがあるので切る（音量はこちらでそろえる）
+      audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 1 },
+    });
+    try {
+      await resumeOrFail(ctx);
+      let src;
+      try { src = ctx.createMediaStreamSource(stream); }
+      catch (e) {
+        // 16kHz の音声処理に対応していないブラウザでは、標準の設定で作り直す
+        try { ctx.close(); } catch (_) {}
+        ctx = new (window.AudioContext || window.webkitAudioContext)();
+        await resumeOrFail(ctx);
+        src = ctx.createMediaStreamSource(stream);
+      }
+      let proc, how;
+      try {
+        if (!ctx.audioWorklet || typeof AudioWorkletNode === 'undefined') throw new Error('no-worklet');
+        const url = URL.createObjectURL(new Blob([WORKLET_SRC], { type: 'text/javascript' }));
+        try { await Promise.race([ctx.audioWorklet.addModule(url), sleep(3000).then(() => { throw new Error('worklet-timeout'); })]); }
+        finally { URL.revokeObjectURL(url); }
+        proc = new AudioWorkletNode(ctx, 'moji-capture', { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [1] });
+        proc.port.onmessage = (e) => onPcm(e.data);
+        how = 'AudioWorklet';
+      } catch (e) {
+        proc = ctx.createScriptProcessor(ctx.sampleRate <= 16000 ? 2048 : 4096, 1, 1);
+        proc.onaudioprocess = (ev) => onPcm(new Float32Array(ev.inputBuffer.getChannelData(0)));
+        how = 'ScriptProcessor';
+      }
+      Object.assign(rec, { ctx, stream, src, proc, rate: ctx.sampleRate });
+      src.connect(proc);
+      proc.connect(ctx.destination);
+      diag.log(`録音開始 受け取り方=${how} ${ctx.sampleRate}Hz`);
+    } catch (e) {
+      stream.getTracks().forEach((t) => t.stop());
+      throw e;
+    }
+  };
+
+  const lockScreen = async () => {
+    try { if ('wakeLock' in navigator && state === 'recording') wakeLock = await navigator.wakeLock.request('screen'); } catch (e) {}
+  };
+  recBtn.onclick = async () => {
+    if (state !== 'idle' || fileBusy) return;
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return toast('このブラウザではマイクを使えません', 4000);
+    state = 'starting';
+    render();
+    // 音声の準備はボタンを押した直後に作る（iPhone はそうしないと音が来ない）
+    const AC = window.AudioContext || window.webkitAudioContext;
+    let ctx;
+    try { ctx = new AC({ sampleRate: SR }); } catch (e) { ctx = new AC(); }
+    if (ctx.resume) ctx.resume().catch(() => {});
+    const r = current;
+    if (rec.r !== r) { rec.drafts = []; rec.partial = ''; }
+    Object.assign(rec, {
+      r, base: r.audioLen, pos: 0, gain: 0, frames: [], thr: 0.004, thrAt: 0, save: { parts: [], len: 0 },
+      utt: newUtt(r.audioLen), partial: '', partialAt: 0, rx: 0, lastRx: performance.now(), t0: performance.now(),
+    });
+    try {
+      await startCapture(ctx);
+    } catch (e) {
+      try { ctx.close(); } catch (_) {}
+      state = 'idle';
+      render();
+      diag.log('録音を始められませんでした ' + (e.name || '') + ' ' + e.message);
+      toast(e.name === 'NotAllowedError' ? 'マイクの使用が許可されていません。ブラウザの設定でマイクを許可してください' : 'マイクを使えませんでした：' + e.message, 6000);
+      return;
+    }
+    r.recording = true;
+    touch(r);
+    flushPersist();
+    state = 'recording';
+    lockScreen();
+    tick = setInterval(render, 500);
+    render();
+    renderDraft();
+    // モデルの読み込みは録音と並行して行う（読み込みの間も録音は保存され、あとで文字になる）
+    ensureModels().catch(() => {});
+    queueFinal(r);
+  };
+
+  const stopRecording = () => {
+    if (state !== 'recording') return;
+    const r = rec.r;
+    // 話の途中のまとまりも下書きにする
+    if (rec.utt && rec.utt.voice) endUtt(false);
+    if (rec.proc) {
+      rec.proc.onaudioprocess = null;
+      if (rec.proc.port) rec.proc.port.onmessage = null;
+      try { rec.proc.disconnect(); rec.src.disconnect(); } catch (e) {}
+    }
+    if (rec.stream) rec.stream.getTracks().forEach((t) => t.stop());
+    try { rec.ctx.close(); } catch (e) {}
+    const el = (performance.now() - rec.t0) / 1000;
+    if (el > 1) diag.log(`録音停止 ${el.toFixed(0)}秒 音の受け取り${(100 * rec.rx / (el * rec.rate)).toFixed(1)}%`);
+    if (rec.frames.length >= 25) {
+      const so = rec.frames.slice().sort((x, y) => x - y), db = (v) => (20 * Math.log10(Math.max(v, 1e-7))).toFixed(0);
+      diag.log(`入ってきた音 声 ${db(pct(so, 0.95))}dB 静か ${db(pct(so, 0.1))}dB 増幅 ${Math.round(rec.gain || 1)}倍`);
+    }
+    Object.assign(rec, { proc: null, src: null, stream: null, ctx: null });
+    // 残りの録音を保存してから録音を終える（清書が最後まで読めるように、この順番にする）
+    flushSave();
+    r.recording = false;
+    state = 'idle';
+    flushPersist();
+    clearInterval(tick);
+    tick = null;
+    if (wakeLock) { try { wakeLock.release(); } catch (e) {} wakeLock = null; }
+    showLevel(0);
+    render();
+    renderDraft();
+  };
+  stopBtn.onclick = stopRecording;
+  document.addEventListener('visibilitychange', () => {
+    if (state !== 'recording') return;
+    if (document.visibilityState === 'hidden') diag.log('録音中に画面が隠れた');
+    else {
+      diag.log('録音中に画面に戻った');
+      if (rec.ctx && rec.ctx.state === 'suspended') rec.ctx.resume().catch(() => {});
+      lockScreen();
+    }
+  });
+  window.addEventListener('beforeunload', (e) => { if (state === 'recording' || fin.running) { e.preventDefault(); e.returnValue = ''; } });
+
+  // ---------- 画面の状態 ----------
+  const workBox = $('workBox'), resumeBox = $('resumeBox');
+  const render = () => {
+    const recording = state === 'recording';
+    document.body.dataset.state = state;
+    document.body.dataset.final = fin.running ? '1' : '';
+    recBtn.classList.toggle('hidden', recording);
+    stopBtn.classList.toggle('hidden', !recording);
+    recBtn.disabled = state === 'starting' || fileBusy;
+    const fr = fin.r;
+    if (state === 'starting') statusEl.textContent = 'マイクを準備しています…';
+    else if (recording) {
+      const back = (rec.r.audioLen - rec.r.doneLen) / SR;
+      statusEl.innerHTML = '<span class="dot"></span>録音中' + (back > 60 ? `（清書は ${fmtDur(back)} 分 遅れ）` : '');
+    } else if (fileBusy) statusEl.textContent = '音声ファイルを読み込んでいます…';
+    else if (fr) statusEl.textContent = '清書しています…';
+    else statusEl.textContent = '録音開始を押して話してください';
+    $('timer').textContent = fmtDur(recording && rec.r === current ? (rec.base + rec.pos) / SR : current.audioLen / SR || current.duration || 0);
+    // 清書の進み具合（録音を終えた後）
+    if (fr && !(recording && rec.r === fr)) {
+      workBox.classList.remove('hidden');
+      const left = Math.max(0, fr.audioLen - fr.doneLen) / SR;
+      $('workText').textContent = `清書しています${fr === current ? '' : `（${fr.title}）`}… 残り ${fmtDur(left)} 分の録音`;
+      $('workBar').style.width = (fr.audioLen ? Math.round(fr.doneLen / fr.audioLen * 100) : 0) + '%';
+    } else workBox.classList.add('hidden');
+    // まだ文字になっていない録音がある（途中で止めた・ページが落ちた）
+    const left = current.audioLen - current.doneLen;
+    const showResume = !recording && !fin.tasks.includes(current) && left > SR;
+    resumeBox.classList.toggle('hidden', !showResume);
+    if (showResume) $('resumeText').textContent = `録音のうち ${fmtDur(left / SR)} 分が、まだ文字になっていません。`;
+  };
+  $('workCancel').onclick = () => { fin.cancel = true; $('workText').textContent = 'いま処理中の区切りが終わったら止めます…'; };
+  $('resumeBtn').onclick = () => queueFinal(current);
+
+  // ---------- 音声ファイル ----------
   $('fileBtn').onclick = () => { $('moreDlg').close(); $('fileInput').click(); };
-  $('fileCancel').onclick = () => { fileCancel = true; fileText.textContent = 'やめています…'; };
   $('fileInput').onchange = async (e) => {
     const file = e.target.files[0];
     e.target.value = '';
     if (!file) return;
-    stopIfActive();
+    stopRecording();
     fileBusy = true;
-    fileCancel = false;
     render();
     try {
-      await ensureWhisper();
-      fileBox.classList.remove('hidden');
-      fileText.textContent = '音声を読み込み中…';
-      fileBar.style.width = '0%';
       const ab = await file.arrayBuffer();
-      let decoded, data;
-      try {
-        decoded = await new OfflineAudioContext(1, 16000, 16000).decodeAudioData(ab.slice(0));
-      } catch (err) {
+      let decoded;
+      try { decoded = await new OfflineAudioContext(1, 16000, 16000).decodeAudioData(ab.slice(0)); }
+      catch (err) {
         const ctx = new (window.AudioContext || window.webkitAudioContext)();
         decoded = await ctx.decodeAudioData(ab);
         ctx.close();
       }
-      // モノラルにまとめる
-      data = new Float32Array(decoded.length);
+      // モノラルにまとめて 16kHz にする
+      let data = new Float32Array(decoded.length);
       for (let c = 0; c < decoded.numberOfChannels; c++) {
         const ch = decoded.getChannelData(c);
         for (let i = 0; i < ch.length; i++) data[i] += ch[i] / decoded.numberOfChannels;
       }
       data = resample(data, decoded.sampleRate);
-      // 音量をそろえる（話しながらと同じ考え方）：大きい方から5%の所が -20dB になるよう増幅する（最大200倍）
-      {
-        const fr = [];
-        for (let i = 0; i + 320 <= data.length; i += 320) fr.push(rmsOf(data, i, i + 320));
-        fr.sort((x, y) => x - y);
-        const g = fr.length ? Math.min(200, Math.max(1, 0.1 / Math.max(fr[Math.floor(fr.length * 0.95)], 1e-6))) : 1;
-        if (g > 1.5) { for (let i = 0; i < data.length; i++) data[i] = Math.max(-1, Math.min(1, data[i] * g)); }
-        diag.log('音声ファイル 音量の増幅 ' + g.toFixed(1) + '倍');
-      }
-
-      // いちばん静かなところで区切る（日本語専用は 15〜25 秒、Whisper は 20〜28 秒）
-      const isReazon = whisper.cfg && whisper.cfg.kind === 'reazon';
-      const segs = [];
-      const F = 1600; // 0.1秒
-      let pos = 0;
-      while (pos < data.length) {
-        let end = Math.min(data.length, pos + (isReazon ? 25 : 28) * 16000);
-        if (end < data.length) {
-          let best = end, bestR = Infinity;
-          for (let s = pos + (isReazon ? 15 : 20) * 16000; s + F <= end; s += F) {
-            const r = rmsOf(data, s, s + F);
-            if (r < bestR) { bestR = r; best = s + F / 2; }
-          }
-          end = best;
-        }
-        segs.push([pos, end]);
-        pos = end;
-      }
-
+      // 音量をそろえる（録音と同じ考え方）
+      const g = gainFor(Array.from(frameRms(data)).sort((x, y) => x - y));
+      if (g > 1.5) for (let i = 0; i < data.length; i++) data[i] = Math.max(-1, Math.min(1, data[i] * g));
+      diag.log(`音声ファイル ${(data.length / SR).toFixed(0)}秒 増幅 ${g.toFixed(1)}倍`);
       const name = file.name.replace(/\.[^.]+$/, '');
-      if (current.text.trim()) current = newRecord(name);
-      else { current.title = name; touch(current); }
-      current.duration = data.length / 16000;
-      persist();
+      if (isEmpty(current)) { current.title = name; touch(current); }
+      else current = newRecord(name);
+      const r = current;
+      // 録音と同じ形で端末に保存してから清書する（あとで WAV に書き出せる）
+      for (let i = 0; i < data.length; i += 5 * SR) putChunk(r, toInt16(data.subarray(i, i + 5 * SR)));
+      flushPersist();
       showCurrent();
-      const target = current;
-
-      for (let i = 0; i < segs.length; i++) {
-        if (fileCancel) break;
-        const [s, e2] = segs[i];
-        fileText.textContent = `音声ファイルを文字にしています… ${i + 1} / ${segs.length}`;
-        fileBar.style.width = Math.round(i / segs.length * 100) + '%';
-        const piece = data.slice(s, e2);
-        if (rmsOf(piece) < 0.002) continue;
-        const thr = noiseThreshold(piece);
-        const text = await transcribeSplit(piece, thr);
-        // 区切り目の前後の無音が短ければ、文の途中で区切ったとみる
-        let quiet = 0;
-        if (i + 1 < segs.length) {
-          for (let k = e2 - 320; k >= s && rmsOf(data, k, k + 320) <= thr; k -= 320) quiet += 320;
-          for (let k = e2; k + 320 <= data.length && rmsOf(data, k, k + 320) <= thr; k += 320) quiet += 320;
-        }
-        appendTo(target, text, `[${fmtDur(s / 16000)}] `, i + 1 < segs.length && quiet < 0.8 * 16000);
-      }
-      toast(fileCancel ? '途中でやめました' : '音声ファイルを文字にしました');
+      queueFinal(r);
     } catch (err) {
-      if (err.message !== 'cancel' && err.message !== 'reload') toast('音声ファイルを文字にできませんでした：' + err.message, 5000);
+      toast('音声ファイルを読み込めませんでした：' + err.message, 5000);
     } finally {
       fileBusy = false;
-      fileBox.classList.add('hidden');
       render();
     }
   };
@@ -1887,38 +1309,47 @@ registerProcessor('moji-capture', MojiCapture);`;
       catch (e) { toast('共有できませんでした'); }
     }
   };
-  $('saveBtn').onclick = async () => {
-    if (!fullText()) return toast('文字がありません');
-    const safe = (current.title || '文字おこし').replace(/[\\/:*?"<>|]/g, '_');
+  const safeName = (s, d) => (s || d).replace(/[\\/:*?"<>|]/g, '_');
+  const saveFile = async (file) => {
     // スマホでは共有の画面を開き、「"ファイル"に保存」などを選べるようにする
-    if (IS_MOBILE && navigator.canShare) {
-      const file = new File([fullText()], safe + '.txt', { type: 'text/plain' });
-      if (navigator.canShare({ files: [file] })) {
-        try { await navigator.share({ files: [file] }); }
-        catch (e) { if (e.name !== 'AbortError') toast('保存できませんでした'); }
-        return;
-      }
+    if (IS_MOBILE && navigator.canShare && navigator.canShare({ files: [file] })) {
+      try { await navigator.share({ files: [file] }); } catch (e) { if (e.name !== 'AbortError') toast('保存できませんでした'); }
+      return;
     }
-    const blob = new Blob([fullText()], { type: 'text/plain;charset=utf-8' });
     const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = safe + '.txt';
+    a.href = URL.createObjectURL(file);
+    a.download = file.name;
     a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  };
+  $('saveBtn').onclick = () => {
+    if (!fullText()) return toast('文字がありません');
+    saveFile(new File([fullText()], safeName(current.title, '文字おこし') + '.txt', { type: 'text/plain' }));
+  };
+  // 録音の書き出し：WAV（16kHz・16bit・モノラル）
+  const exportAudio = async () => {
+    let parts = [];
+    try { parts = await audioTx('readonly', (st) => st.getAll(audioRange(current.id))); } catch (e) {}
+    if (!parts || !parts.length) return toast('この記録には録音が残っていません', 4000);
+    const n = parts.reduce((s, p) => s + p.byteLength, 0);
+    const h = new DataView(new ArrayBuffer(44));
+    const w = (o, s) => [...s].forEach((c, i) => h.setUint8(o + i, c.charCodeAt(0)));
+    w(0, 'RIFF'); h.setUint32(4, 36 + n, true); w(8, 'WAVEfmt '); h.setUint32(16, 16, true); h.setUint16(20, 1, true); h.setUint16(22, 1, true);
+    h.setUint32(24, 16000, true); h.setUint32(28, 32000, true); h.setUint16(32, 2, true); h.setUint16(34, 16, true); w(36, 'data'); h.setUint32(40, n, true);
+    saveFile(new File([h.buffer, ...parts], safeName(current.title, '録音') + '.wav', { type: 'audio/wav' }));
   };
 
-  // ---------- その他（新しい記録・消す） ----------
-  // 動作の記録をまとめてコピーする（話した内容は入っていない）
+  // ---------- その他 ----------
   $('diagBtn').onclick = async () => {
     const os = (UA.match(/(iPhone|iPad|Android)[^;)]*(;[^;)]*)?/) || [IS_MOBILE ? 'スマホ' : 'PC'])[0];
-    const browser = (UA.match(/(Version\/[\d.]+.*Safari|CriOS\/[\d.]+|FxiOS\/[\d.]+|Chrome\/[\d.]+|Firefox\/[\d.]+)/) || [''])[0];
-    const c = whisper.cfg;
+    const browser = (UA.match(/(Version\/[\d.]+.*Safari|CriOS\/[\d.]+|FxiOS\/[\d.]+|Edg\/[\d.]+|Chrome\/[\d.]+|Firefox\/[\d.]+)/) || [''])[0];
     const nums = Object.keys(diag.n).map((k) => `${k}: ${Math.round(diag.n[k] * 100) / 100}`);
     const out = [
       '【文字おこし 動作の記録】' + fmtDate(Date.now()),
       `端末: ${os} ${browser}`,
-      `方式: ${engine() === 'whisper' ? '高精度' : '標準'} / モデル: ${c ? `${c.label} CPU×${c.threads}${c.device === 'webgpu' ? ' GPU' : ''}` : '未読み込み'}${engine() === 'whisper' ? '' : ` / 聞き続ける: ${recog && recog.continuous ? 'はい' : 'いいえ（1文ずつ）'}`}`,
-      `複数CPU: ${window.crossOriginIsolated ? '使える' : '使えない'}（端末のCPU数 ${navigator.hardwareConcurrency || '不明'}）/ 1件の見込み ${whisper.msPerSec ? (whisper.msPerSec / 1000).toFixed(2) + '秒/音声1秒' : '-'}`,
+      `下書き: ${reazon.ready ? reazon.cfg.key : '未読み込み'} / 清書: ${useWhisper() ? whisper.cfg.key : reazon.ready ? reazon.cfg.key : '未読み込み'}`,
+      `複数CPU: ${window.crossOriginIsolated ? '使える' : '使えない'}（端末のCPU数 ${navigator.hardwareConcurrency || '不明'}）`,
+      `この記録: 録音 ${fmtDur(current.audioLen / SR)} / 清書済み ${fmtDur(current.doneLen / SR)} / ${current.text.length}字`,
       '― 数 ―', ...nums,
       '― 流れ ―', ...diag.lines,
     ].join('\n');
@@ -1931,23 +1362,22 @@ registerProcessor('moji-capture', MojiCapture);`;
   $('moreClose').onclick = () => $('moreDlg').close();
   $('newBtn').onclick = () => {
     $('moreDlg').close();
-    stopIfActive();
-    if (!current.text.trim()) {
-      current.title = '記録 ' + fmtDate(Date.now());
-      current.duration = 0;
-      persist();
-    } else {
-      current = newRecord();
-    }
+    stopRecording();
+    if (isEmpty(current)) { current.title = '記録 ' + fmtDate(Date.now()); persist(); }
+    else current = newRecord();
     showCurrent();
     toast('新しい記録にしました');
   };
   $('deleteBtn').onclick = () => {
     $('moreDlg').close();
-    if (!confirm(`「${current.title}」を消します。元に戻せません。よろしいですか。`)) return;
-    stopIfActive();
-    deleteAudio(current.id);
-    records = records.filter((r) => r.id !== current.id);
+    if (!confirm(`「${current.title}」を、録音も含めて消します。元に戻せません。よろしいですか。`)) return;
+    const r = current;
+    if (rec.r === r) stopRecording();
+    if (fin.r === r) fin.cancel = true;
+    else fin.tasks = fin.tasks.filter((x) => x !== r);
+    if (rec.r === r) { rec.r = null; rec.drafts = []; }
+    deleteAudio(r);
+    records = records.filter((x) => x !== r);
     persist();
     current = records[0] || newRecord();
     showCurrent();
@@ -1957,13 +1387,10 @@ registerProcessor('moji-capture', MojiCapture);`;
   // ---------- 記録一覧・検索 ----------
   const esc = (s) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const mark = (s, q) => (q ? esc(s).split(esc(q)).join(`<mark>${esc(q)}</mark>`) : esc(s));
-
   const renderList = () => {
     const q = $('search').value.trim();
     const list = $('list');
-    const hits = records
-      .filter((r) => !q || r.title.includes(q) || r.text.includes(q))
-      .sort((a, b) => b.updated - a.updated);
+    const hits = records.filter((r) => !q || r.title.includes(q) || r.text.includes(q)).sort((a, b) => b.updated - a.updated);
     if (!hits.length) {
       list.innerHTML = `<li class="empty" style="border:none;cursor:default">${q ? '見つかりません' : '記録がありません'}</li>`;
       return;
@@ -1972,9 +1399,9 @@ registerProcessor('moji-capture', MojiCapture);`;
       let snip = r.text.replace(/\s+/g, ' ');
       const i = q ? snip.indexOf(q) : -1;
       snip = i > 20 ? '…' + snip.slice(i - 20, i + 80) : snip.slice(0, 100);
-      return `<li data-id="${r.id}" class="${r.id === current.id ? 'current' : ''}">
+      return `<li data-id="${r.id}" class="${r === current ? 'current' : ''}">
         <div class="t">${mark(r.title, q)}</div>
-        <div class="m">${fmtDate(r.created)}　${fmtDur(r.duration)}　${r.text.length}文字</div>
+        <div class="m">${fmtDate(r.created)}　${fmtDur(r.audioLen / SR || r.duration || 0)}　${r.text.length}文字${r.audioLen ? '　録音あり' : ''}</div>
         <div class="s">${mark(snip, q) || '（まだ文字がありません）'}</div>
       </li>`;
     }).join('');
@@ -1986,7 +1413,7 @@ registerProcessor('moji-capture', MojiCapture);`;
     const li = e.target.closest('li[data-id]');
     if (!li) return;
     if (li.dataset.id !== current.id) {
-      stopIfActive();
+      stopRecording();
       current = records.find((r) => r.id === li.dataset.id);
       showCurrent();
     }
@@ -1996,78 +1423,62 @@ registerProcessor('moji-capture', MojiCapture);`;
   // ---------- 設定画面 ----------
   const dlg = $('settings');
   let fsChoice = settings.fs;
-  const renderFontSeg = () => {
-    document.querySelectorAll('#fontSeg button').forEach((b) => b.classList.toggle('active', b.dataset.v === fsChoice));
-  };
+  const renderFontSeg = () => document.querySelectorAll('#fontSeg button').forEach((b) => b.classList.toggle('active', b.dataset.v === fsChoice));
   $('fontSeg').addEventListener('click', (e) => {
     const b = e.target.closest('button');
     if (!b) return;
     fsChoice = b.dataset.v;
     renderFontSeg();
   });
-  let engineChoice = settings.engine;
-  const renderEngineSeg = () => {
-    document.querySelectorAll('#engineSeg button').forEach((b) => b.classList.toggle('active', b.dataset.v === engineChoice));
-  };
-  $('engineSeg').addEventListener('click', (e) => {
-    const b = e.target.closest('button');
-    if (!b) return;
-    engineChoice = b.dataset.v;
-    renderEngineSeg();
-  });
   $('settingsBtn').onclick = () => {
     fsChoice = settings.fs;
     renderFontSeg();
-    engineChoice = settings.engine;
-    renderEngineSeg();
     $('modelSel').value = settings.model;
     $('optPunct').checked = settings.punct;
     $('optFiller').checked = settings.filler;
     $('optTime').checked = settings.time;
-    $('dict').value = settings.dict;
-    $('optCivil').checked = !!settings.civil;
-    $('hotwords').value = settings.hotwords || '';
-    $('optKeepAudio').checked = !!settings.keepAudio;
     dlg.showModal();
   };
   $('settingsCancel').onclick = () => dlg.close();
   $('settingsSave').onclick = () => {
-    const next = {
-      ...settings,
-      engine: engineChoice,
-      model: $('modelSel').value,
-      punct: $('optPunct').checked,
-      filler: $('optFiller').checked,
-      time: $('optTime').checked,
-      fs: fsChoice,
-      dict: $('dict').value.trim(),
-      civil: $('optCivil').checked,
-      hotwords: $('hotwords').value.trim(),
-      keepAudio: $('optKeepAudio').checked,
-    };
-    // モデルを選び直したら、止まった記録を消してもう一度試せるようにする
-    // 方式やモデルを変えたら、録音中なら止める
-    if (next.engine !== settings.engine || next.model !== settings.model) stopIfActive();
+    const next = { ...settings, model: $('modelSel').value, punct: $('optPunct').checked, filler: $('optFiller').checked, time: $('optTime').checked, fs: fsChoice };
     if (next.model !== settings.model) {
-      // 前のモデルは止めてから切り替える（読み込み中・音声ファイルの処理中は、それが終わってから次に使うときに切り替わる）
-      if (!whisper.loading && !fileBusy) killWorker();
-      else whisper.stale = true;
+      // 次の清書から新しいモデルを使う（いま清書中なら、その記録はいまのモデルのまま終える）
       localStorage.removeItem(K_BAD);
+      modelsP = null;
+      if (next.model === 'reazon' && !fin.running) whisper.kill();
     }
     settings = next;
     localStorage.setItem(K.settings, JSON.stringify(settings));
-    // 日本語専用の探し方・用語の後押しを、読み込み済みのモデルにも伝える
-    if (whisper.worker && whisper.cfg) whisper.worker.postMessage({ type: 'opts', opts: reazonOpts() });
     applyFont();
     renderMode();
     dlg.close();
     toast('保存しました');
   };
 
-  window.addEventListener('pagehide', () => { if (tick) stopTimer(); });
+  // ---------- はじめに ----------
+  // 録音中にページが落ちた記録は、保存されている録音の長さを数え直す（続きを文字にできるように）
+  const repair = async (r) => {
+    r.recording = false;
+    try {
+      const keys = await audioTx('readonly', (st) => st.getAllKeys(audioRange(r.id)));
+      if (keys.length > r.audioSeq) {
+        for (let s = r.audioSeq + 1; s <= keys.length; s++) {
+          const b = await audioTx('readonly', (st) => st.get(keyOf(r, s)));
+          if (b) r.audioLen += b.byteLength / 2;
+        }
+        r.audioSeq = keys.length;
+        r.duration = r.audioLen / SR;
+      }
+    } catch (e) {}
+    diag.log(`録音中に止まった記録を直した 録音 ${fmtDur(r.audioLen / SR)}`);
+    persist();
+    render();
+  };
+  records.filter((r) => r.recording).forEach(repair);
 
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) $('unsupported').classList.remove('hidden');
   showCurrent();
-  render();
   renderMode();
 })();
 </script>

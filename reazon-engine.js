@@ -183,46 +183,10 @@ export class ReazonASR {
     return out[this.decoder.outputNames[0]];
   }
 
-  // 探し方の設定。beam：候補をいくつ残すか（1 なら貪欲法）。hotwords：後押しする言葉、score：1文字ごとの加点
-  setOptions({ beam = 1, hotwords = [], score = 1.5 } = {}) {
-    this.beam = Math.max(1, beam | 0);
-    this.hotScore = score;
-    const id = new Map();
-    this.tokens.forEach((t, i) => { if (t && !id.has(t)) id.set(t, i); });
-    this.root = { ch: new Map(), depth: 0, end: false };
-    let n = 0;
-    for (const w of hotwords) {
-      const ids = [...w.trim()].map((c) => id.get(c));
-      if (ids.length < 2 || ids.some((x) => x === undefined)) continue;
-      let node = this.root;
-      ids.forEach((x, k) => {
-        if (!node.ch.has(x)) node.ch.set(x, { ch: new Map(), depth: k + 1, end: false });
-        node = node.ch.get(x);
-      });
-      node.end = true;
-      n++;
-    }
-    return n;
-  }
-
-  // 後押しの言葉の木を1文字進める。途中で外れたら、それまでの加点を取り消す
-  hotStep(node, tok) {
-    const s = this.hotScore;
-    let bonus = 0;
-    if (node.ch.has(tok)) {
-      const n = node.ch.get(tok);
-      return n.end ? { node: this.root, bonus: s } : { node: n, bonus: s };
-    }
-    bonus -= node.depth * s;
-    const r = this.root.ch.get(tok);
-    if (r) return r.end ? { node: this.root, bonus: bonus + s } : { node: r, bonus: bonus + s };
-    return { node: this.root, bonus };
-  }
-
   // 16kHz・モノラルの音声（-1〜1）を文字にする。30秒までが目安
-  // fast：処理が追いつかないときは候補1・用語の後押しなしで速く出す
-  async transcribe(audio, fast) {
-    if (!fast && ((this.beam || 1) > 1 || (this.root && this.root.ch.size))) return this.transcribeBeam(audio);
+  // beam：候補をいくつ残すか。1 なら貪欲法（速い。下書き用）、2 以上ならビーム探索（遅いが正確。清書用）
+  async transcribe(audio, beam = 1) {
+    if ((beam | 0) > 1) return this.transcribeBeam(audio, beam | 0);
     const padded = new Float32Array(audio.length + PAD * 2);
     padded.set(audio, PAD);
     const feat = fbank(padded);
@@ -267,9 +231,8 @@ export class ReazonASR {
     return { data: enc.data, T: lens ? Number(lens.data[0]) : T, C };
   }
 
-  // ビーム探索（1フレームに1文字まで）。候補を beam 個残し、後押しの言葉に加点する
-  async transcribeBeam(audio) {
-    const B = this.beam || 4;
+  // ビーム探索（1フレームに1文字まで）。候補を B 個残す
+  async transcribeBeam(audio, B = 4) {
     const { data, T, C } = await this.encode(audio);
     const ctxN = this.contextSize;
     const decCache = new Map();
@@ -286,7 +249,7 @@ export class ReazonASR {
       return list.map((k) => decCache.get(k));
     };
     const ctxKey = (ys) => ys.slice(-ctxN).join(',');
-    let hyps = [{ ys: new Array(ctxN).fill(0), key: '', logp: 0, hot: 0, node: this.root }];
+    let hyps = [{ ys: new Array(ctxN).fill(0), key: '', logp: 0 }];
     for (let t = 0; t < T; t++) {
       const n = hyps.length;
       const decs = await decOf(hyps.map((h) => ctxKey(h.ys)));
@@ -299,9 +262,8 @@ export class ReazonASR {
         [this.joiner.inputNames[1]]: new ort.Tensor('float32', decB, [n, D]),
       });
       const logits = r[this.joiner.outputNames[0]].data, V = logits.length / n;
-      // 候補を軽い形で集める：[元の候補, 文字, 確率の対数, 加点の合計, 用語の木の位置]
+      // 候補を軽い形で集める：[元の候補, 文字, 確率の対数]
       const tuples = [];
-      const starts = this.root.ch;
       for (let i = 0; i < n; i++) {
         const h = hyps[i], row = logits.subarray(i * V, (i + 1) * V);
         let mx = -Infinity; for (let k = 0; k < V; k++) if (row[k] > mx) mx = row[k];
@@ -314,31 +276,21 @@ export class ReazonASR {
           if (top.length < B) { top.push(k); top.sort((a, b) => row[b] - row[a]); }
           else if (v > row[top[B - 1]]) { top[B - 1] = k; top.sort((a, b) => row[b] - row[a]); }
         }
-        // 上位に入らなくても、用語の続きの文字と用語の最初の文字は候補にする（加点で逆転できるように）
-        const set = new Set(top);
-        if (starts.size) { for (const k of h.node.ch.keys()) set.add(k); for (const k of starts.keys()) set.add(k); }
-        for (const k of set) {
-          const lp = h.logp + row[k] - lz;
-          if (k === 0) { tuples.push([i, 0, lp, h.hot, h.node]); continue; }
-          const st = this.hotStep(h.node, k);
-          tuples.push([i, k, lp, h.hot + st.bonus, st.node]);
-        }
+        for (const k of top) tuples.push([i, k, h.logp + row[k] - lz]);
       }
-      tuples.sort((a, b) => (b[2] + b[3]) - (a[2] + a[3]));
+      tuples.sort((a, b) => b[2] - a[2]);
       const cands = new Map();
-      for (const [i, k, lp, hot, node] of tuples.slice(0, B * 3)) {
+      for (const [i, k, lp] of tuples.slice(0, B * 3)) {
         const h = hyps[i], key = k === 0 ? h.key : h.key + ',' + k;
         const old = cands.get(key);
         if (old) { // 同じ文字列になる候補は確率を足し合わせる
           const m = Math.max(old.logp, lp);
           old.logp = m + Math.log(Math.exp(old.logp - m) + Math.exp(lp - m));
-        } else cands.set(key, { ys: k === 0 ? h.ys : h.ys.concat(k), key, logp: lp, hot, node });
+        } else cands.set(key, { ys: k === 0 ? h.ys : h.ys.concat(k), key, logp: lp });
       }
-      hyps = [...cands.values()].sort((a, b) => (b.logp + b.hot) - (a.logp + a.hot)).slice(0, B);
+      hyps = [...cands.values()].sort((a, b) => b.logp - a.logp).slice(0, B);
     }
-    // 言葉の途中で終わった候補は、途中までの加点を取り消して比べる
-    const fin = (h) => h.logp + h.hot - h.node.depth * this.hotScore;
-    const best = hyps.reduce((a, b) => (fin(b) > fin(a) ? b : a));
+    const best = hyps[0];
     return best.ys.slice(ctxN).map((id) => this.tokens[id] || '').join('').replace(/▁/g, ' ').trim();
   }
 }
