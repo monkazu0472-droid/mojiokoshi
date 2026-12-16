@@ -434,7 +434,8 @@
   }).filter((p) => p && p[0]);
 
   const cleanText = (s) => {
-    s = s.trim();
+    // 同じ言葉のくり返し（モデルが止まらなくなったとき）を1回にまとめる：4字以上が3回以上、3字以下が5回以上続いたら
+    s = s.trim().replace(/(.{4,40}?)\1{2,}/g, '$1').replace(/(.{1,3}?)\1{4,}/g, '$1$1');
     if (HALLUCINATION.test(s)) return '';
     if (settings.filler) {
       s = s.replace(FILLER_HEAD, '');
@@ -522,7 +523,9 @@
       const head = [id('<|startofprev|>'), ...ids, id('<|startoftranscript|>'), id('<|ja|>'), id('<|transcribe|>'), id('<|notimestamps|>')];
       return head.some((x) => x === undefined) ? null : head;
     };
-    const plainWhisper = async (audio, maxNew) => ((await asr(audio, { language: 'japanese', task: 'transcribe', max_new_tokens: maxNew })).text) || '';
+    // 同じ言葉のくり返し（モデルが止まらなくなったとき）を1回にまとめる：4字以上が3回以上、3字以下が5回以上続いたら
+    const squeeze = (s) => s.replace(/(.{4,40}?)\\1{2,}/g, '$1').replace(/(.{1,3}?)\\1{4,}/g, '$1$1');
+    const plainWhisper = async (audio, maxNew) => squeeze(((await asr(audio, { language: 'japanese', task: 'transcribe', max_new_tokens: maxNew })).text) || '');
     // 声のある長さ（秒）のおおよそ：20ms ごとの音量が、大きい方から1割の所の4分の1を超える所
     const voicedSec = (audio) => {
       const F = 320, v = [];
@@ -540,12 +543,14 @@
         max_new_tokens: Math.max(8, Math.min(maxNew, 444 - head.length)),
       });
       const seq = Array.from(out.data || out[0].data, Number).slice(head.length);
-      const text = asr.tokenizer.decode(seq, { skip_special_tokens: true });
-      // プロンプトがあると、まれに声の前半を飛ばして短く終わる。声1秒あたり6字に満たないときは、プロンプトなしでやり直して長い方を採る
+      const raw = asr.tokenizer.decode(seq, { skip_special_tokens: true });
+      const text = squeeze(raw), looped = raw.length > text.length * 1.5;
+      // プロンプトがあると、まれに声の前半を飛ばして短く終わる。声1秒あたり6字に満たないときや、くり返しになったときは、
+      // プロンプトなしでやり直して長い方を採る（くり返しをまとめた後の長さで比べる）
       const vs = voicedSec(audio);
-      if (vs < 3 || text.length >= vs * 6) return text;
+      if (!looped && (vs < 3 || text.length >= vs * 6)) return text;
       const again = await plainWhisper(audio, maxNew);
-      return again.length > text.length * 1.3 ? again : text;
+      return again.length > text.length * (looped ? 1 : 1.3) ? again : text;
     };
     self.onmessage = async (e) => {
       const m = e.data;
