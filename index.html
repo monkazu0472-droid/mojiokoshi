@@ -523,12 +523,44 @@
       else cur[1] = r[1];
     }
     if (runs.length <= 1) return [{ audio: a, gap: 0 }];
+    // 息・口の音・こすれ音は、それだけを文字にすると「あれ」「はい」などと聞き違える。
+    // 声の部分が0.5秒未満で、周りの声より20dB以上小さい音は小さくして文字にしない。
+    // 声の部分が0.5秒未満の音は、単独で文字にせず、近い方の発話につなぐ（音は捨てない）
+    const loud = [];
+    for (let i = 0; i < fr.length; i++) if (fr[i] > thr) loud.push(fr[i]);
+    loud.sort((x, y) => x - y);
+    const ref = pct(loud, 0.95), minVoiced = 25;
+    const info = runs.map(([s, e]) => {
+      let v = 0, pk = 0;
+      for (let i = s; i <= e; i++) if (fr[i] > thr) { v++; if (fr[i] > pk) pk = fr[i]; }
+      return { s, e, v, pk };
+    });
+    const weak = (x) => x.v < minVoiced && x.pk < ref * 0.1;
+    const drop = info.filter(weak), keep = info.filter((x) => !weak(x));
+    for (;;) {
+      let k = -1;
+      keep.forEach((x, i) => { if (x.v < minVoiced && (k < 0 || x.v < keep[k].v)) k = i; });
+      if (k < 0 || keep.length <= 1) break;
+      const x = keep[k], p = keep[k - 1], n = keep[k + 1];
+      const t = !n || (p && x.s - p.e <= n.s - x.e) ? p : n;
+      t.s = Math.min(t.s, x.s); t.e = Math.max(t.e, x.e); t.v += x.v; t.pk = Math.max(t.pk, x.pk);
+      keep.splice(k, 1);
+    }
+    let src = a;
+    if (drop.length) {
+      src = a.slice();
+      for (const x of drop) {
+        const s = Math.max(0, (x.s - 2) * 320), e = Math.min(src.length, (x.e + 3) * 320);
+        for (let i = s; i < e; i++) src[i] *= 0.1;
+      }
+    }
+    if (keep.length <= 1) return [{ audio: src, gap: 0 }];
     const cuts = [0];
-    for (let k = 0; k + 1 < runs.length; k++) cuts.push(Math.round((runs[k][1] + 1 + runs[k + 1][0]) / 2) * 320);
-    cuts.push(a.length);
-    return runs.map(([, b], k) => ({
-      audio: a.slice(cuts[k], cuts[k + 1]),
-      gap: k + 1 < runs.length ? (runs[k + 1][0] - b - 1) * 0.02 : 0,
+    for (let k = 0; k + 1 < keep.length; k++) cuts.push(Math.round((keep[k].e + 1 + keep[k + 1].s) / 2) * 320);
+    cuts.push(src.length);
+    return keep.map((x, k) => ({
+      audio: src.slice(cuts[k], cuts[k + 1]),
+      gap: k + 1 < keep.length ? (keep[k + 1].s - x.e - 1) * 0.02 : 0,
     }));
   };
 
