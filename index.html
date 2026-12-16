@@ -1281,28 +1281,36 @@ registerProcessor('moji-capture', MojiCapture);`;
     }
     const rate = live.ctx.sampleRate;
     live.rx = 0; live.rxStart = performance.now(); live.lastRx = live.rxStart;
-    live.frames = []; live.thr = 0; live.thrAt = 0;
+    live.frames = []; live.thr = 0; live.thrAt = 0; live.gain = 0;
     const onPcm = (input) => {
       // 動作の記録：届いた音の量と、画面の処理が止まって音の受け取りが遅れた回数
       const now = performance.now();
       live.rx += input.length;
       if (now - live.lastRx > 300 + 1000 * input.length / rate) diag.inc('音の受け取りが0.3秒以上遅れた回数');
       live.lastRx = now;
-      const rms = rmsOf(input);
+      const raw = resample(input, rate);
+      // 直近15秒の 20ms ごとの音量（増幅する前）を覚えておく
+      for (let s = 0; s + 320 <= raw.length; s += 320) live.frames.push(rmsOf(raw, s, s + 320));
+      if (live.frames.length > 750) live.frames.splice(0, live.frames.length - 750);
+      if (live.frames.length >= 25 && now - live.thrAt > 500) {
+        const sorted = live.frames.slice().sort((a, b) => a - b);
+        // 音量をそろえる：iPhone は声の加工を切るとマイクの音がとても小さくなる（声が -40dB 以下）。
+        // 大きい方から5%の所が -20dB になるよう増幅する（最大200倍）。小さいままだと声を「無音」とみなして捨ててしまう
+        const g = Math.min(200, Math.max(1, 0.1 / Math.max(sorted[Math.floor(sorted.length * 0.95)], 1e-6)));
+        live.gain = live.gain ? live.gain * 0.6 + g * 0.4 : g;
+        diag.max('音量の増幅(最大・倍)', Math.round(live.gain));
+        // 雑音の大きさを、直近15秒の音量の下位10%から決める（ファイルのときと同じ考え方）。
+        // BGM のように音が途切れない場所でも、話の切れ目を見つけられるようにする
+        if (live.frames.length >= 100) live.thr = Math.max(0.004, sorted[Math.floor(sorted.length * 0.1)] * live.gain * 2.5);
+        live.thrAt = now;
+      }
+      const gain = live.gain || 1;
+      const pcm = gain === 1 ? raw : raw.map((v) => Math.max(-1, Math.min(1, v * gain)));
+      const rms = rmsOf(pcm);
       showLevel(rms);
       const isVoice = rms > voiceLevel();
       if (!isVoice) live.noise = live.noise * 0.95 + rms * 0.05;
-      const pcm = resample(input, rate);
       keepAudio(pcm);
-      // 雑音の大きさを、直近15秒の 20ms ごとの音量の下位10%から決める（ファイルのときと同じ考え方）。
-      // BGM のように音が途切れない場所でも、話の切れ目を見つけられるようにする
-      for (let s = 0; s + 320 <= pcm.length; s += 320) live.frames.push(rmsOf(pcm, s, s + 320));
-      if (live.frames.length > 750) live.frames.splice(0, live.frames.length - 750);
-      if (live.frames.length >= 100 && now - live.thrAt > 500) {
-        const sorted = live.frames.slice().sort((a, b) => a - b);
-        live.thr = Math.max(0.004, sorted[Math.floor(sorted.length * 0.1)] * 2.5);
-        live.thrAt = now;
-      }
       if (!live.len) live.stamp = clockStamp();
       live.chunks.push(pcm);
       live.len += pcm.length;
@@ -1431,6 +1439,11 @@ registerProcessor('moji-capture', MojiCapture);`;
       // 動作の記録：録音していた時間に対して届いた音の割合（100% 近ければ取りこぼしなし）
       const el = (performance.now() - live.rxStart) / 1000;
       if (el > 1 && live.ctx) diag.log(`高精度 録音停止 ${el.toFixed(0)}秒 音の受け取り${(100 * live.rx / (el * live.ctx.sampleRate)).toFixed(1)}%`);
+      // 入ってきた音の大きさ（増幅する前。声の大きい所＝上位5%、静かな所＝下位10%）と、増幅の倍率
+      if (live.frames && live.frames.length >= 25) {
+        const so = live.frames.slice().sort((x, y) => x - y), db = (v) => (20 * Math.log10(Math.max(v, 1e-7))).toFixed(0);
+        diag.log(`高精度 入ってきた音 声 ${db(so[Math.floor(so.length * 0.95)])}dB 静か ${db(so[Math.floor(so.length * 0.1)])}dB 増幅 ${Math.round(live.gain || 1)}倍`);
+      }
     }
     if (live.stream) live.stream.getTracks().forEach((t) => t.stop());
     live.proc = null; live.src = null; live.stream = null;
@@ -1794,6 +1807,15 @@ registerProcessor('moji-capture', MojiCapture);`;
         for (let i = 0; i < ch.length; i++) data[i] += ch[i] / decoded.numberOfChannels;
       }
       data = resample(data, decoded.sampleRate);
+      // 音量をそろえる（話しながらと同じ考え方）：大きい方から5%の所が -20dB になるよう増幅する（最大200倍）
+      {
+        const fr = [];
+        for (let i = 0; i + 320 <= data.length; i += 320) fr.push(rmsOf(data, i, i + 320));
+        fr.sort((x, y) => x - y);
+        const g = fr.length ? Math.min(200, Math.max(1, 0.1 / Math.max(fr[Math.floor(fr.length * 0.95)], 1e-6))) : 1;
+        if (g > 1.5) { for (let i = 0; i < data.length; i++) data[i] = Math.max(-1, Math.min(1, data[i] * g)); }
+        diag.log('音声ファイル 音量の増幅 ' + g.toFixed(1) + '倍');
+      }
 
       // いちばん静かなところで区切る（日本語専用は 15〜25 秒、Whisper は 20〜28 秒）
       const isReazon = whisper.cfg && whisper.cfg.kind === 'reazon';
