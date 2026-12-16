@@ -891,17 +891,25 @@
     renderBusy();
     const sec = audio.length / 16000;
     whisper.pendSec = (whisper.pendSec || 0) + sec;
+    let fast = false;
     const p = whisper.chain.then(() => new Promise((resolve, reject) => {
       const id = ++whisper.seq;
       whisper.jobStart = Date.now();
       whisper.jobs.set(id, { resolve, reject });
-      // 後ろに20秒より多くの音声が待っているときは、追いつくまで速い方式で（日本語専用のとき）
-      const fast = whisper.pendSec - sec > 20;
-      if (fast) diag.inc('速い方式に切り替えた件数');
+      // 日本語専用で、後ろに20秒より多くの音声が待っているときや、話しながらで端末が遅いと分かったとき
+      // （候補を残す探し方が音声1秒あたり0.5秒より長くかかる）は、速い方式（候補1・用語の後押しなし）で
+      fast = whisper.pendSec - sec > 20 || (state === 'recording' && whisper.beamRtf > 0.5);
+      if (fast) diag.inc('速い方式で処理した件数');
       whisper.worker.postMessage({ type: 'run', id, audio, fast }, [audio.buffer]);
     }));
     whisper.chain = p.catch(() => {}).then(() => {
       whisper.pendSec -= sec;
+      // 候補を残す探し方の速さ（処理時間 ÷ 音声の長さ）を覚えておく
+      if (!fast && sec >= 1.5 && whisper.cfg && whisper.cfg.kind === 'reazon') {
+        const rtf = (Date.now() - whisper.jobStart) / 1000 / sec;
+        whisper.beamRtf = whisper.beamRtf ? whisper.beamRtf * 0.5 + rtf * 0.5 : rtf;
+        diag.max('候補を残す探し方の速さ(処理秒/音声秒)', +whisper.beamRtf.toFixed(2));
+      }
       const ms = Date.now() - whisper.jobStart;
       whisper.avgMs = whisper.avgMs ? whisper.avgMs * 0.6 + ms * 0.4 : ms;
       noteJobTime(ms, sec);
@@ -940,7 +948,7 @@
   };
   // 文に分ける。返すのは [{ audio, gap }]（gap はその文の後の無音の秒数）
   const splitUtterances = (audio, thr) => {
-    const F = 320, minGap = Math.round(GAP_SPLIT * 16000 / F), keep = 0.2 * 16000;
+    const F = 320, minGap = Math.round(GAP_SPLIT * 16000 / F);
     const shortGap = Math.round(GAP_SHORT * 16000 / F), sideL = SIDE_L * 16000 / F, sideR = SIDE_R * 16000 / F;
     const voiced = [];
     for (let s = 0; s + F <= audio.length; s += F) voiced.push(rmsOf(audio, s, s + F) > thr);
@@ -965,11 +973,14 @@
       else cur[1] = r[1];
     }
     if (runs.length <= 1) return [{ audio, gap: 0 }];
-    return runs.map(([a, b], k) => {
-      const s = Math.max(0, a * F - keep);
-      const e = Math.min(audio.length, (b + 1) * F + keep);
+    // 切る所は無音の真ん中。声の大きい所だけを切り出すと、小さい声（離れた人・語尾）が捨てられるので、
+    // すべての音をどれかの文に含める
+    const cuts = [0];
+    for (let k = 0; k + 1 < runs.length; k++) cuts.push(Math.round((runs[k][1] + 1 + runs[k + 1][0]) / 2) * F);
+    cuts.push(audio.length);
+    return runs.map(([, b], k) => {
       const gap = k + 1 < runs.length ? (runs[k + 1][0] - b - 1) * F / 16000 : 0;
-      return { audio: audio.slice(s, e), gap };
+      return { audio: audio.slice(cuts[k], cuts[k + 1]), gap };
     });
   };
   const SENTENCE_END = /(です|ます|ました|ません|でした|ください|下さい|ましょう|でしょう|ですね|ますね|ですよ|ますよ)$/;
@@ -1086,7 +1097,7 @@
 }
 registerProcessor('moji-capture', MojiCapture);`;
   const live = {
-    ctx: null, stream: null, proc: null, chunks: [], len: 0, voiceLen: 0, silence: 0, noise: 0.005, target: null,
+    ctx: null, stream: null, proc: null, chunks: [], len: 0, voiceLen: 0, softLen: 0, silence: 0, noise: 0.005, target: null,
     chunkId: 0, doneUpTo: -1, partialId: -1, partialBusy: false, lastPartial: 0,
   };
   const clearPartial = () => { interimEl.textContent = ''; live.partialId = -1; };
@@ -1101,7 +1112,8 @@ registerProcessor('moji-capture', MojiCapture);`;
 
   // 前後の無音を切る（声の前後0.3秒は残す）。処理する量が減り、無音で言葉をでっち上げることも減る
   const trimSilence = (audio) => {
-    const frame = 320, thr = voiceLevel(), keep = 16000 * 0.3; // 20ms ごとに調べる
+    // 小さい声を切り落とさないよう、声の基準の半分で調べる
+    const frame = 320, thr = voiceLevel() * 0.5, keep = 16000 * 0.3; // 20ms ごとに調べる
     let first = -1, last = -1;
     for (let s = 0; s + frame <= audio.length; s += frame) {
       if (rmsOf(audio, s, s + frame) > thr) { if (first < 0) first = s; last = s + frame; }
@@ -1128,7 +1140,7 @@ registerProcessor('moji-capture', MojiCapture);`;
       const jid = ++whisper.seq;
       t0 = Date.now();
       whisper.jobs.set(jid, { resolve, reject });
-      whisper.worker.postMessage({ type: 'run', id: jid, audio }, [audio.buffer]);
+      whisper.worker.postMessage({ type: 'run', id: jid, audio, fast: true }, [audio.buffer]);
     }));
     whisper.chain = p.catch(() => {});
     p.then((t) => {
@@ -1170,13 +1182,14 @@ registerProcessor('moji-capture', MojiCapture);`;
       if (cut < whole.length) { rest = whole.slice(cut); whole = whole.slice(0, cut); }
     }
     const audio = trimSilence(whole);
-    const voiced = live.voiceLen >= 16000 * 0.3;
+    // 小さい声（基準の半分を超える音）が0.8秒以上あれば、声ありとして文字にする
+    const voiced = live.voiceLen >= 16000 * 0.3 || live.softLen >= 16000 * 0.8;
     // 話の途中で長さの上限に達して区切ったときは、文の途中とみて末尾を「、」にする
     const cont = !last && live.silence < 16000 * 0.5;
     const cid = live.chunkId++;
-    live.chunks = []; live.len = 0; live.voiceLen = 0; live.silence = 0;
+    live.chunks = []; live.len = 0; live.voiceLen = 0; live.softLen = 0; live.silence = 0;
     // 切り目より後ろは次の区切りに回す
-    if (rest && rest.length) { live.chunks = [rest]; live.len = rest.length; live.voiceLen = rest.length; live.stamp = clockStamp(); }
+    if (rest && rest.length) { live.chunks = [rest]; live.len = rest.length; live.voiceLen = rest.length; live.softLen = rest.length; live.stamp = clockStamp(); }
     if (!voiced) { if (live.partialId === cid) clearPartial(); return; }
     const target = live.target, stamp = live.stamp;
     const ft = Date.now(), fsec = audio.length / 16000;
@@ -1251,6 +1264,7 @@ registerProcessor('moji-capture', MojiCapture);`;
       live.chunks.push(pcm);
       live.len += pcm.length;
       if (isVoice) { live.voiceLen += pcm.length; live.silence = 0; } else live.silence += pcm.length;
+      if (rms > voiceLevel() * 0.5) live.softLen += pcm.length;
       const sec = live.len / 16000, sil = live.silence / 16000;
       // 処理の回数を減らすため、ある程度たまってから話の切れ目（0.6秒の無音）で区切る。
       // 1回の処理が遅いときは、長めにためて処理が話す速さに追いつくようにする
@@ -1263,7 +1277,7 @@ registerProcessor('moji-capture', MojiCapture);`;
         || (sil >= 1.5 && live.voiceLen > 0 && whisper.queued === 0 && !live.partialBusy)) flushChunk();
       else if (sec >= maxSec) flushChunk(false, true);
       // 無音だけが長く続いたら捨てる
-      else if (!live.voiceLen && sec >= 5) { live.chunks = []; live.len = 0; live.silence = 0; }
+      else if (!live.voiceLen && live.softLen < 16000 * 0.8 && sec >= 5) { live.chunks = []; live.len = 0; live.softLen = 0; live.silence = 0; }
       // 途中の文字を仮に出す。確定待ちがあるとき・区切りが近いときは出さない。
       // 間隔は1.5秒か、1回にかかる見込みの1.5倍の長いほう。
       // Whisper は1回に4秒以上かかりそうなら出さない（確定の文字が遅れるため）。
@@ -1448,7 +1462,7 @@ registerProcessor('moji-capture', MojiCapture);`;
   };
 
   // 端末の音声認識を始める。始められなかったら少し待って試し直す（最初の開始も、切れた後の再開も同じ）
-  let recogOn = false;
+  let recogOn = false, makeRecog = null, recogAct = 0, recogAsk = 0, recogDog = 0;
   const startRecog = () => {
     const retry = () => {
       if (state !== 'recording' || recogOn) return;
@@ -1460,7 +1474,30 @@ registerProcessor('moji-capture', MojiCapture);`;
         else setStatus('聞き取りが止まりました。一時停止して、もう一度始めてください');
       }
     };
+    recogAsk = Date.now();
     retry();
+  };
+  // 見張り：iPhone は、再開の命令が通ったように見えて始まらないことや、動いたまま何も届かなくなることがある。
+  // 始まらないまま3秒、または30秒なにも届かないときは、音声認識を作り直して始め直す
+  const watchRecog = () => {
+    clearInterval(recogDog);
+    recogDog = setInterval(() => {
+      if (state !== 'recording' || engine() === 'whisper' || !makeRecog) { clearInterval(recogDog); return; }
+      const now = Date.now();
+      const stuckStart = !recogOn && recogAsk && now - recogAsk > 3000;
+      const silent = recogOn && now - Math.max(recogAct, recogAsk) > 30000;
+      if (!stuckStart && !silent) return;
+      diag.log(stuckStart ? '標準 始まらないので作り直し' : '標準 30秒届かないので作り直し');
+      diag.inc('標準 作り直した回数');
+      commitInterim();
+      const old = recog;
+      makeRecog();
+      try { old.abort(); } catch (_) {}
+      recogOn = false;
+      restartTries = 0;
+      setStatus('<span class="dot"></span>再開中…');
+      startRecog();
+    }, 1000);
   };
 
   const startRec = async () => {
@@ -1502,6 +1539,7 @@ registerProcessor('moji-capture', MojiCapture);`;
       recogStarted = false;
       recogHeard = false;
       startRecog();
+      watchRecog();
       // 3秒たっても音声認識が始まらなければ、画面で知らせる
       clearTimeout(recogWatch);
       recogWatch = setTimeout(() => {
@@ -1536,13 +1574,17 @@ registerProcessor('moji-capture', MojiCapture);`;
   if (!SR) {
     $('unsupported').classList.remove('hidden');
   } else {
+    // 音声認識を作る。iPhone では再開できなくなることがあるので、そのときは作り直す（古いものの知らせは無視する）
+    const setupRecog = () => {
     recog = new SR();
     recog.lang = 'ja-JP';
     recog.continuous = true;
     recog.interimResults = true;
     recog.maxAlternatives = 1;
 
-    recog.onstart = () => {
+    recog.onstart = (e) => {
+      if (e && e.target && e.target !== recog) return;
+      recogAct = Date.now();
       recogOn = true;
       recogStarted = true;
       restartTries = 0;
@@ -1556,9 +1598,11 @@ registerProcessor('moji-capture', MojiCapture);`;
       if (state === 'recording') setStatus('<span class="dot"></span>聞き取り中…');
     };
     // iPhone の標準方式では、声を拾った・文字が来たときにメーターを動かす
-    recog.onsoundstart = () => pulseMeter(30);
-    recog.onspeechstart = () => pulseMeter(45);
+    recog.onsoundstart = () => { recogAct = Date.now(); pulseMeter(30); };
+    recog.onspeechstart = () => { recogAct = Date.now(); pulseMeter(45); };
     recog.onresult = (e) => {
+      if (e.target && e.target !== recog) return;
+      recogAct = Date.now();
       restartTries = 0;
       pulseMeter(70 + Math.random() * 30);
       const now = Date.now();
@@ -1609,6 +1653,7 @@ registerProcessor('moji-capture', MojiCapture);`;
       showInterim(pendingInterim);
     };
     recog.onerror = (e) => {
+      if (e.target && e.target !== recog) return;
       diag.inc('標準 エラー ' + e.error);
       diag.log('標準 エラー ' + e.error);
       if (e.error === 'not-allowed' || e.error === 'service-not-allowed') {
@@ -1629,7 +1674,8 @@ registerProcessor('moji-capture', MojiCapture);`;
       }
     };
     // 端末の音声認識は、区切りや無音で勝手に止まる。録音中なら、確定前の文字を残してすぐ再開する
-    recog.onend = () => {
+    recog.onend = (e) => {
+      if (e && e.target && e.target !== recog) return;
       recogOn = false;
       recogEndAt = Date.now();
       diag.inc('標準 切れた回数');
@@ -1640,6 +1686,9 @@ registerProcessor('moji-capture', MojiCapture);`;
       setStatus('<span class="dot"></span>再開中…');
       startRecog();
     };
+    };
+    makeRecog = setupRecog;
+    setupRecog();
   }
 
   recBtn.onclick = () => (state === 'recording' ? pauseRec() : startRec());
