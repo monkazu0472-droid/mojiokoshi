@@ -253,6 +253,7 @@
   <div class="menu">
     <button type="button" id="fileBtn">音声ファイルを文字にする</button>
     <button type="button" id="newBtn">新しい記録</button>
+    <button type="button" id="audioBtn">録音を書き出す（WAV）</button>
     <button type="button" id="deleteBtn" class="btn-danger">この記録を消す</button>
     <button type="button" id="diagBtn">動作の記録をコピー（不具合の調査用）</button>
   </div>
@@ -290,6 +291,13 @@
     <textarea id="dict" placeholder="かいぎ室→会議室&#10;山田たろう→山田太郎"></textarea>
   </label>
   <p class="note">これから認識する文字に使います。すでにある文字は変わりません。</p>
+
+  <h3>専門用語・録音（高精度のとき）</h3>
+  <label class="check"><input type="checkbox" id="optCivil"> 土木の用語を優先して聞き取る</label>
+  <label>よく出る言葉（人名・地名・工事名など。空白か改行で区切る）
+    <textarea id="hotwords" placeholder="山田建設&#10;第二工区"></textarea>
+  </label>
+  <label class="check"><input type="checkbox" id="optKeepAudio"> 録音も端末に残す（「その他」から WAV で書き出し、PC の Whisper 大で清書できる。1時間で約115MB）</label>
 
   <h3>表示</h3>
   <label>文字の大きさ
@@ -347,7 +355,12 @@
    'mojiokoshi.apiKey', 'mojiokoshi.model'].forEach((k) => localStorage.removeItem(k));
 
   // ---------- 設定 ----------
-  const DEFAULT_SETTINGS = { engine: 'browser', model: 'auto', punct: true, filler: true, time: false, fs: '18px', dict: '' };
+  const DEFAULT_SETTINGS = {
+    engine: 'browser', model: 'auto', punct: true, filler: true, time: false, fs: '18px', dict: '',
+    // 日本語専用の探し方：beam（候補の数。1 は貪欲法）、civil（土木の用語を後押し）、hotwords（自分で足す言葉）、hotScore（加点）
+    // keepAudio（高精度のとき録音も端末に残す）
+    beam: 0, civil: true, hotwords: '', hotScore: 3, keepAudio: true,
+  };
   let settings = { ...DEFAULT_SETTINGS, ...JSON.parse(localStorage.getItem(K.settings) || '{}') };
   const applyFont = () => document.documentElement.style.setProperty('--fs', settings.fs);
   applyFont();
@@ -500,9 +513,44 @@
   const WORKER_CODE = `
     import { pipeline, env } from 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1';
     env.allowLocalModels = false;
-    let asr = null, key = null, warmMs = 0;
+    let asr = null, key = null, warmMs = 0, prompt = '';
+    // 用語のプロンプト：Whisper の決まりどおり <|startofprev|> の後ろに置くと、その言葉を使いやすくなる
+    const promptPrefix = () => {
+      if (!prompt || !asr) return null;
+      const tok = asr.tokenizer, id = (s) => tok.model.tokens_to_ids.get(s);
+      const ids = tok.encode(prompt, { add_special_tokens: false }).slice(-180);
+      const head = [id('<|startofprev|>'), ...ids, id('<|startoftranscript|>'), id('<|ja|>'), id('<|transcribe|>'), id('<|notimestamps|>')];
+      return head.some((x) => x === undefined) ? null : head;
+    };
+    const plainWhisper = async (audio, maxNew) => ((await asr(audio, { language: 'japanese', task: 'transcribe', max_new_tokens: maxNew })).text) || '';
+    // 声のある長さ（秒）のおおよそ：20ms ごとの音量が、大きい方から1割の所の4分の1を超える所
+    const voicedSec = (audio) => {
+      const F = 320, v = [];
+      for (let i = 0; i + F <= audio.length; i += F) { let s = 0; for (let j = i; j < i + F; j++) s += audio[j] * audio[j]; v.push(Math.sqrt(s / F)); }
+      if (!v.length) return 0;
+      const p90 = v.slice().sort((a, b) => a - b)[Math.floor(v.length * 0.9)];
+      return v.filter((x) => x > p90 * 0.25).length * F / 16000;
+    };
+    const runWhisper = async (audio, maxNew) => {
+      const head = promptPrefix();
+      if (!head) return plainWhisper(audio, maxNew);
+      const feats = await asr.processor(audio);
+      const out = await asr.model.generate({
+        inputs: feats.input_features, decoder_input_ids: head,
+        max_new_tokens: Math.max(8, Math.min(maxNew, 444 - head.length)),
+      });
+      const seq = Array.from(out.data || out[0].data, Number).slice(head.length);
+      const text = asr.tokenizer.decode(seq, { skip_special_tokens: true });
+      // プロンプトがあると、まれに声の前半を飛ばして短く終わる。声1秒あたり6字に満たないときは、プロンプトなしでやり直して長い方を採る
+      const vs = voicedSec(audio);
+      if (vs < 3 || text.length >= vs * 6) return text;
+      const again = await plainWhisper(audio, maxNew);
+      return again.length > text.length * 1.3 ? again : text;
+    };
     self.onmessage = async (e) => {
       const m = e.data;
+      if (m.opts) prompt = m.opts.prompt || '';
+      if (m.type === 'opts') return;
       if (m.type === 'load') {
         // 使う CPU の数（最初の読み込みのときだけ効く。切り替えるときは仕組みごと作り直す）
         const threads = m.threads || 1;
@@ -530,14 +578,40 @@
         try {
           // 出す文字の量は音声の長さに見合う分まで（無音などで同じ言葉をくり返し出し続けるのを防ぐ）
           const sec = m.audio.length / 16000;
-          const out = await asr(m.audio, { language: 'japanese', task: 'transcribe', max_new_tokens: Math.min(440, 24 + Math.ceil(sec * 12)) });
-          self.postMessage({ type: 'result', id: m.id, text: out.text || '' });
+          const text = await runWhisper(m.audio, Math.min(440, 24 + Math.ceil(sec * 12)));
+          self.postMessage({ type: 'result', id: m.id, text });
         } catch (err) {
           self.postMessage({ type: 'runerror', id: m.id, message: String((err && err.message) || err) });
         }
       }
     };`;
 
+  // 土木の用語（日本語専用モデルで後押しする）。2文字以上の言葉だけが使われる
+  const CIVIL_TERMS = (`
+    工程会議 工程表 全体工程 進捗率 クリティカルパス 実施工程 週間工程 月間工程 工期 工期延長 施工計画書 施工体制台帳 施工管理 現場代理人 監理技術者 主任技術者 発注者 受注者 監督員 協力会社 元請 下請
+    土工 土工事 切土 盛土 掘削 床掘り 埋戻し 残土 建設発生土 流用 含水比 転圧 締固め 締固め度 砂置換法 RI計器 土量 変化率 ほぐし率 固化材 地盤改良 柱状改良 表層改良 浅層改良 深層混合 薬液注入 置換工
+    法面 法肩 法尻 小段 勾配 法面保護工 植生基材吹付け 種子吹付け モルタル吹付け 吹付け 法枠 アンカー ロックボルト 湧水 水抜き 水抜きパイプ 排水工 側溝 U字溝 プレキャスト 集水桝 桝 ヒューム管 暗渠 横断管 放流 河川管理者 出水期 渇水期 仮締切 大型土のう
+    構造物 躯体 橋台 橋脚 擁壁 基礎 基礎工 捨てコンクリート 均しコンクリート 土留め 鋼矢板 矢板 切梁 腹起し 火打ち 水替え 釜場 水中ポンプ 変位 計測 管理値
+    鉄筋 配筋 配筋検査 かぶり 継手 定着 スペーサー 型枠 セパレータ 足場 支保工 生コン 生コンクリート 呼び強度 スランプ 粗骨材 最大寸法 受入検査 空気量 塩化物量 コンクリート温度 圧縮強度 テストピース 供試体 打設 打込み 締固め バイブレータ 養生 散水養生 湿潤養生 暑中コンクリート 寒中コンクリート 打継ぎ 打継ぎ目 レイタンス リフト ひび割れ 誘発目地 伸縮目地 コールドジョイント ジャンカ
+    杭 場所打ち杭 既製杭 鋼管杭 PC杭 杭径 杭長 支持層 砂礫層 N値 ボーリング ボーリング調査 オールケーシング アースドリル リバース 孔壁 スライム 鉄筋かご 地耐力 平板載荷試験 一軸圧縮強度 配合試験 改良体
+    橋梁 上部工 下部工 桁 主桁 PC桁 鋼桁 プレストレストコンクリート 連続桁 径間 架設 クレーン クローラークレーン ラフタークレーン 敷き鉄板 吊り荷 玉掛け 合図者 立入禁止 支承 伸縮装置 遊間 床版 防水工 高欄 地覆 塗装
+    トンネル ナトム 坑口 切羽 支保パターン 吹付けコンクリート 鋼製支保工 内空変位 天端沈下 覆工 覆工コンクリート セントル インバート 濁水処理 坑内
+    舗装 路床 路盤 下層路盤 上層路盤 路盤材 再生クラッシャーラン 粒度調整砕石 仕上がり厚 マカダムローラー タイヤローラー 振動ローラー プルーフローリング たわみ 表層 基層 アスファルト混合物 敷きならし 横断勾配 縦断勾配 路肩 不陸 切削オーバーレイ わだち掘れ
+    安全 KY活動 危険予知 ヒヤリハット バックホウ 旋回範囲 重機 ブルドーザ ダンプ ダンプトラック 誘導員 交通誘導員 交通規制 片側交互通行 規制区間 道路占用 墜落制止用器具 フルハーネス 安全帯 熱中症 WBGT 作業主任者 有資格者 吊り具
+    品質管理 出来形 出来形管理 出来高 写真管理 電子小黒板 黒板 段階確認 立会い 中間検査 竣工検査 完成検査 産業廃棄物 マニフェスト 電子マニフェスト 三次元測量 点群 丁張り 遣り方 ICT建機 ICT施工 測量 水準測量 縦断 横断
+    設計変更 変更契約 歩掛 単価 積算 共通仮設費 現場管理費 一般管理費 直接工事費 間接工事費 数量 数量計算 協議資料 指示書 協議書 ポンプ車 コンクリートポンプ
+  `).split(/\s+/).filter(Boolean);
+  // Whisper に先に見せる用語（多すぎると効かないので、よく出る言葉に絞る）
+  const CIVIL_PROMPT = '土木工事の工程会議。出来形、出来高、躯体、法面、法肩、法尻、小段、盛土、切土、床掘り、埋戻し、残土、含水比、転圧、締固め度、固化材、地盤改良、柱状改良、擁壁、橋台、橋脚、支承、床版、桁、架設、打設、養生、型枠、配筋、かぶり、継手、生コン、スランプ、呼び強度、打継ぎ、レイタンス、土留め、鋼矢板、切梁、腹起し、釜場、場所打ち杭、支持層、N値、孔壁、スライム、地耐力、覆工、切羽、支保工、吹付け、路床、路盤、不陸、側溝、集水桝、湧水、歩掛、積算、監督員、現場代理人、工程、進捗率、立会い、KY活動、玉掛け。';
+  const reazonOpts = () => ({
+    prompt: [settings.civil ? CIVIL_PROMPT : '', String(settings.hotwords || '').split(/[\s、,，]+/).filter(Boolean).join('、')].filter(Boolean).join(''),
+    // 候補の数：用語の後押しを使うときは4（試験で、貪欲法より誤りが減り、処理時間の増えは約2割）
+    beam: Number(settings.beam) || (settings.civil || String(settings.hotwords || '').trim() ? 4 : 1),
+    score: Number(settings.hotScore) || 3,
+    // 漢字を含む2文字以上の言葉だけ（かな・カタカナだけの言葉は雑音から出やすくなるので後押ししない）
+    hotwords: [...(settings.civil ? CIVIL_TERMS : []), ...String(settings.hotwords || '').split(/[\s、,，]+/)]
+      .filter((w) => w && w.length >= 2 && /[一-鿿]/.test(w)),
+  });
   // ReazonSpeech を動かす作業場。中身は reazon-engine.js
   const REAZON_WORKER_CODE = () => `
     import { ReazonASR } from '${new URL('reazon-engine.js', location.href).href}';
@@ -559,15 +633,18 @@
             const t0 = performance.now();
             await a.transcribe(new Float32Array(16000));
             asr = a;
+            if (m.opts) asr.setOptions(m.opts);
             self.warmMs = performance.now() - t0;
           }
           self.postMessage({ type: 'ready', warmMs: self.warmMs, threads: m.threads || 1 });
         } catch (err) {
           self.postMessage({ type: 'loaderror', message: String((err && err.message) || err) });
         }
+      } else if (m.type === 'opts') {
+        if (asr) asr.setOptions(m.opts);
       } else if (m.type === 'run') {
         try {
-          const text = await asr.transcribe(m.audio);
+          const text = await asr.transcribe(m.audio, m.fast);
           self.postMessage({ type: 'result', id: m.id, text });
         } catch (err) {
           self.postMessage({ type: 'runerror', id: m.id, message: String((err && err.message) || err) });
@@ -741,7 +818,7 @@
       }
     }, 1000);
     whisper.onLoad = { resolve: () => finish(), reject: (e) => finish(e) };
-    whisper.worker.postMessage({ type: 'load', model: cfg.model, device: cfg.device, dtype: cfg.dtype, threads: cfg.threads });
+    whisper.worker.postMessage({ type: 'load', model: cfg.model, device: cfg.device, dtype: cfg.dtype, threads: cfg.threads, opts: reazonOpts() });
   });
 
   $('loadCancel').onclick = () => {
@@ -808,13 +885,18 @@
     whisper.queued++;
     renderBusy();
     const sec = audio.length / 16000;
+    whisper.pendSec = (whisper.pendSec || 0) + sec;
     const p = whisper.chain.then(() => new Promise((resolve, reject) => {
       const id = ++whisper.seq;
       whisper.jobStart = Date.now();
       whisper.jobs.set(id, { resolve, reject });
-      whisper.worker.postMessage({ type: 'run', id, audio }, [audio.buffer]);
+      // 後ろに20秒より多くの音声が待っているときは、追いつくまで速い方式で（日本語専用のとき）
+      const fast = whisper.pendSec - sec > 20;
+      if (fast) diag.inc('速い方式に切り替えた件数');
+      whisper.worker.postMessage({ type: 'run', id, audio, fast }, [audio.buffer]);
     }));
     whisper.chain = p.catch(() => {}).then(() => {
+      whisper.pendSec -= sec;
       const ms = Date.now() - whisper.jobStart;
       whisper.avgMs = whisper.avgMs ? whisper.avgMs * 0.6 + ms * 0.4 : ms;
       noteJobTime(ms, sec);
@@ -1054,14 +1136,42 @@ registerProcessor('moji-capture', MojiCapture);`;
   };
 
   // last：録音を止めたときの最後の区切り
-  const flushChunk = (last) => {
+  // 話の途中で長さの上限に達したときの切り目を探す。言葉の途中で切らないよう、
+  // 最後の0.3秒を除いた中で、いちばん後ろにある短い間（0.1秒以上の静かな所）の真ん中で切る。
+  // 間がなければ、最後の4秒のうちいちばん静かな0.1秒で切る
+  const findCut = (audio, thr) => {
+    const F = 320, n = Math.floor(audio.length / F), rs = new Float32Array(n);
+    for (let i = 0; i < n; i++) rs[i] = rmsOf(audio, i * F, (i + 1) * F);
+    const endF = n - 15, minF = 100; // 2秒より前では切らない
+    let run = 0;
+    for (let i = endF; i >= minF; i--) {
+      if (rs[i] <= thr) { run++; if (run >= 5 && (i === minF || rs[i - 1] > thr)) return (i + Math.floor(run / 2)) * F; }
+      else run = 0;
+    }
+    let best = -1, bv = Infinity;
+    for (let i = Math.max(minF, n - 200); i + 5 <= endF; i++) {
+      let s = 0; for (let k = 0; k < 5; k++) s += rs[i + k];
+      if (s < bv) { bv = s; best = i + 2; }
+    }
+    return best > 0 ? best * F : audio.length;
+  };
+
+  // last：録音を止めたときの最後の区切り。forced：長さの上限に達して区切るとき
+  const flushChunk = (last, forced) => {
     if (!live.len) return;
-    const audio = trimSilence(joinChunks());
+    let whole = joinChunks(), rest = null;
+    if (forced) {
+      const cut = findCut(whole, voiceLevel());
+      if (cut < whole.length) { rest = whole.slice(cut); whole = whole.slice(0, cut); }
+    }
+    const audio = trimSilence(whole);
     const voiced = live.voiceLen >= 16000 * 0.3;
     // 話の途中で長さの上限に達して区切ったときは、文の途中とみて末尾を「、」にする
     const cont = !last && live.silence < 16000 * 0.5;
     const cid = live.chunkId++;
     live.chunks = []; live.len = 0; live.voiceLen = 0; live.silence = 0;
+    // 切り目より後ろは次の区切りに回す
+    if (rest && rest.length) { live.chunks = [rest]; live.len = rest.length; live.voiceLen = rest.length; live.stamp = clockStamp(); }
     if (!voiced) { if (live.partialId === cid) clearPartial(); return; }
     const target = live.target, stamp = live.stamp;
     const ft = Date.now(), fsec = audio.length / 16000;
@@ -1122,6 +1232,7 @@ registerProcessor('moji-capture', MojiCapture);`;
       const isVoice = rms > voiceLevel();
       if (!isVoice) live.noise = live.noise * 0.95 + rms * 0.05;
       const pcm = resample(input, rate);
+      keepAudio(pcm);
       // 雑音の大きさを、直近15秒の 20ms ごとの音量の下位10%から決める（ファイルのときと同じ考え方）。
       // BGM のように音が途切れない場所でも、話の切れ目を見つけられるようにする
       for (let s = 0; s + 320 <= pcm.length; s += 320) live.frames.push(rmsOf(pcm, s, s + 320));
@@ -1143,8 +1254,9 @@ registerProcessor('moji-capture', MojiCapture);`;
       // ReazonSpeech は長さに比例して時間がかかるので、短めに区切って確定を早める
       const maxSec = isReazon ? 10 : 28;
       // 1.5秒以上だまって、処理の待ちもないときは、たまった量にかかわらずすぐ区切る（話し終わりの文字を早く出す）
-      if ((sec >= minSec && sil >= 0.6) || sec >= maxSec
+      if ((sec >= minSec && sil >= 0.6)
         || (sil >= 1.5 && live.voiceLen > 0 && whisper.queued === 0 && !live.partialBusy)) flushChunk();
+      else if (sec >= maxSec) flushChunk(false, true);
       // 無音だけが長く続いたら捨てる
       else if (!live.voiceLen && sec >= 5) { live.chunks = []; live.len = 0; live.silence = 0; }
       // 途中の文字を仮に出す。確定待ちがあるとき・区切りが近いときは出さない。
@@ -1187,6 +1299,68 @@ registerProcessor('moji-capture', MojiCapture);`;
     live.proc = proc;
   };
 
+  // ---------- 録音の保存（高精度のとき。あとで WAV に書き出して、PC の Whisper 大で清書できる） ----------
+  // 端末の中（IndexedDB）に、10秒ごとに 16kHz・16bit で足していく。外には送らない
+  let audioDBp = null;
+  const audioDB = () => audioDBp || (audioDBp = new Promise((res, rej) => {
+    const q = indexedDB.open('mojiokoshi-audio', 1);
+    q.onupgradeneeded = () => q.result.createObjectStore('chunks');
+    q.onsuccess = () => res(q.result);
+    q.onerror = () => { audioDBp = null; rej(q.error); };
+  }));
+  const audioTx = async (mode, fn) => {
+    const db = await audioDB();
+    return new Promise((res, rej) => {
+      const tx = db.transaction('chunks', mode);
+      const out = fn(tx.objectStore('chunks'));
+      tx.oncomplete = () => res(out && out.result !== undefined ? out.result : out);
+      tx.onerror = () => rej(tx.error);
+    });
+  };
+  const audioRange = (id) => IDBKeyRange.bound(id + ':', id + ';');
+  const recBuf = { parts: [], len: 0 };
+  const keepAudio = (pcm) => {
+    if (!settings.keepAudio || !live.target) return;
+    recBuf.parts.push(pcm); recBuf.len += pcm.length;
+    if (recBuf.len >= 16000 * 10) flushAudio();
+  };
+  const flushAudio = () => {
+    const r = live.target;
+    if (!recBuf.len || !r) return;
+    const a = new Int16Array(recBuf.len);
+    let o = 0;
+    for (const c of recBuf.parts) for (let i = 0; i < c.length; i++) a[o++] = Math.max(-32768, Math.min(32767, Math.round(c[i] * 32767)));
+    recBuf.parts = []; recBuf.len = 0;
+    r.audioSeq = (r.audioSeq || 0) + 1;
+    r.audioSec = (r.audioSec || 0) + a.length / 16000;
+    touch(r);
+    const key = r.id + ':' + String(r.audioSeq).padStart(7, '0');
+    audioTx('readwrite', (st) => st.put(a.buffer, key)).catch(() => {
+      if (!flushAudio.warned) { flushAudio.warned = true; toast('録音を端末に残せませんでした（空きが足りない可能性があります）。文字おこしは続けます', 5000); }
+    });
+  };
+  const deleteAudio = (id) => audioTx('readwrite', (st) => st.delete(audioRange(id))).catch(() => {});
+  // 書き出し：WAV（16kHz・16bit・モノラル）にまとめる
+  const exportAudio = async () => {
+    let parts = [];
+    try { parts = await audioTx('readonly', (st) => st.getAll(audioRange(current.id))); } catch (e) {}
+    if (!parts || !parts.length) return toast('この記録には録音が残っていません（高精度で「録音も端末に残す」にしたときだけ残ります）', 4500);
+    const n = parts.reduce((s, p) => s + p.byteLength, 0);
+    const h = new DataView(new ArrayBuffer(44));
+    const w = (o, s) => [...s].forEach((c, i) => h.setUint8(o + i, c.charCodeAt(0)));
+    w(0, 'RIFF'); h.setUint32(4, 36 + n, true); w(8, 'WAVEfmt '); h.setUint32(16, 16, true); h.setUint16(20, 1, true); h.setUint16(22, 1, true);
+    h.setUint32(24, 16000, true); h.setUint32(28, 32000, true); h.setUint16(32, 2, true); h.setUint16(34, 16, true); w(36, 'data'); h.setUint32(40, n, true);
+    const safe = (current.title || '録音').replace(/[\\/:*?"<>|]/g, '_');
+    const file = new File([h.buffer, ...parts], safe + '.wav', { type: 'audio/wav' });
+    if (IS_MOBILE && navigator.canShare && navigator.canShare({ files: [file] })) {
+      try { await navigator.share({ files: [file] }); } catch (e) { if (e.name !== 'AbortError') toast('書き出せませんでした'); }
+      return;
+    }
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(file); a.download = file.name; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  };
+
   const stopLive = () => {
     if (live.proc) {
       live.proc.onaudioprocess = null;
@@ -1199,6 +1373,7 @@ registerProcessor('moji-capture', MojiCapture);`;
     if (live.stream) live.stream.getTracks().forEach((t) => t.stop());
     live.proc = null; live.src = null; live.stream = null;
     flushChunk(true);
+    flushAudio();
     showLevel(0);
     // マイクの準備を閉じる（開いたままだと標準の音声認識とマイクを取り合う）。次に押したときに作り直す
     closeLiveCtx();
@@ -1612,6 +1787,7 @@ registerProcessor('moji-capture', MojiCapture);`;
     try { await navigator.clipboard.writeText(out); toast('動作の記録をコピーしました。会話に貼ってください', 3500); }
     catch (e) { toast('コピーできませんでした'); }
   };
+  $('audioBtn').onclick = () => { $('moreDlg').close(); exportAudio(); };
   $('moreBtn').onclick = () => $('moreDlg').showModal();
   $('moreClose').onclick = () => $('moreDlg').close();
   $('newBtn').onclick = () => {
@@ -1631,6 +1807,7 @@ registerProcessor('moji-capture', MojiCapture);`;
     $('moreDlg').close();
     if (!confirm(`「${current.title}」を消します。元に戻せません。よろしいですか。`)) return;
     stopIfActive();
+    deleteAudio(current.id);
     records = records.filter((r) => r.id !== current.id);
     persist();
     current = records[0] || newRecord();
@@ -1709,11 +1886,15 @@ registerProcessor('moji-capture', MojiCapture);`;
     $('optFiller').checked = settings.filler;
     $('optTime').checked = settings.time;
     $('dict').value = settings.dict;
+    $('optCivil').checked = !!settings.civil;
+    $('hotwords').value = settings.hotwords || '';
+    $('optKeepAudio').checked = !!settings.keepAudio;
     dlg.showModal();
   };
   $('settingsCancel').onclick = () => dlg.close();
   $('settingsSave').onclick = () => {
     const next = {
+      ...settings,
       engine: engineChoice,
       model: $('modelSel').value,
       punct: $('optPunct').checked,
@@ -1721,6 +1902,9 @@ registerProcessor('moji-capture', MojiCapture);`;
       time: $('optTime').checked,
       fs: fsChoice,
       dict: $('dict').value.trim(),
+      civil: $('optCivil').checked,
+      hotwords: $('hotwords').value.trim(),
+      keepAudio: $('optKeepAudio').checked,
     };
     // モデルを選び直したら、止まった記録を消してもう一度試せるようにする
     // 方式やモデルを変えたら、録音中なら止める
@@ -1733,6 +1917,8 @@ registerProcessor('moji-capture', MojiCapture);`;
     }
     settings = next;
     localStorage.setItem(K.settings, JSON.stringify(settings));
+    // 日本語専用の探し方・用語の後押しを、読み込み済みのモデルにも伝える
+    if (whisper.worker && whisper.cfg) whisper.worker.postMessage({ type: 'opts', opts: reazonOpts() });
     applyFont();
     renderMode();
     dlg.close();
