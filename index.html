@@ -534,7 +534,31 @@
       const p90 = v.slice().sort((a, b) => a - b)[Math.floor(v.length * 0.9)];
       return v.filter((x) => x > p90 * 0.25).length * F / 16000;
     };
-    const runWhisper = async (audio, maxNew) => {
+    const maxFor = (a) => Math.min(440, 24 + Math.ceil(a.length / 16000 * 12));
+    // 真ん中あたり（35〜65%）で、0.3秒の音量の合計がいちばん小さい所
+    const quietMid = (audio) => {
+      const F = 320, n = Math.floor(audio.length / F), rs = new Float32Array(n);
+      for (let i = 0; i < n; i++) { let s = 0; for (let j = i * F; j < (i + 1) * F; j++) s += audio[j] * audio[j]; rs[i] = s; }
+      let best = Math.floor(n / 2), bv = Infinity;
+      for (let i = Math.floor(n * 0.35); i + 15 <= Math.floor(n * 0.65); i++) {
+        let s = 0; for (let k = 0; k < 15; k++) s += rs[i + k];
+        if (s < bv) { bv = s; best = i + 7; }
+      }
+      return best * F;
+    };
+    // Whisper は長い区切りで途中から先を飛ばすことがある。8秒以上の区切りで、声1秒あたり4字に満たない（空も含む）ときは、
+    // 静かな所で半分に分けてやり直し、長い方を採る
+    const runWhisper = async (audio, maxNew, fast) => {
+      const text = await runOnce(audio, maxNew);
+      if (fast) return text; // 処理が遅れているときは、やり直さずに追いつくのを優先する
+      if (audio.length < 16000 * 8) return text;
+      const vs = voicedSec(audio);
+      if (vs < 3 || text.length >= vs * 4) return text;
+      const cut = quietMid(audio), a = audio.slice(0, cut), b = audio.slice(cut);
+      const both = (await runOnce(a, maxFor(a))) + (await runOnce(b, maxFor(b)));
+      return both.length > text.length * 1.3 ? both : text;
+    };
+    const runOnce = async (audio, maxNew) => {
       const head = promptPrefix();
       if (!head) return plainWhisper(audio, maxNew);
       const feats = await asr.processor(audio);
@@ -583,7 +607,7 @@
         try {
           // 出す文字の量は音声の長さに見合う分まで（無音などで同じ言葉をくり返し出し続けるのを防ぐ）
           const sec = m.audio.length / 16000;
-          const text = await runWhisper(m.audio, Math.min(440, 24 + Math.ceil(sec * 12)));
+          const text = await runWhisper(m.audio, Math.min(440, 24 + Math.ceil(sec * 12)), m.fast);
           self.postMessage({ type: 'result', id: m.id, text });
         } catch (err) {
           self.postMessage({ type: 'runerror', id: m.id, message: String((err && err.message) || err) });
@@ -898,7 +922,9 @@
       whisper.jobs.set(id, { resolve, reject });
       // 日本語専用で、後ろに20秒より多くの音声が待っているときや、話しながらで端末が遅いと分かったとき
       // （候補を残す探し方が音声1秒あたり0.5秒より長くかかる）は、速い方式（候補1・用語の後押しなし）で
-      fast = whisper.pendSec - sec > 20 || (state === 'recording' && whisper.beamRtf > 0.5);
+      // Whisper は、後ろに60秒より多く待っているときは、飛ばしたときのやり直しを省く
+      const isR = whisper.cfg && whisper.cfg.kind === 'reazon';
+      fast = whisper.pendSec - sec > (isR ? 20 : 60) || (isR && state === 'recording' && whisper.beamRtf > 0.5);
       if (fast) diag.inc('速い方式で処理した件数');
       whisper.worker.postMessage({ type: 'run', id, audio, fast }, [audio.buffer]);
     }));
