@@ -1614,7 +1614,8 @@ registerProcessor('moji-capture', MojiCapture);`;
     const setupRecog = () => {
     const r = recog = new SR();
     recog.lang = 'ja-JP';
-    recog.continuous = true;
+    // iPhone の Safari は、聞き続ける設定（continuous）だと文字をほとんど返さないことがあるので、1文ずつ聞き取って自動で次を始める
+    recog.continuous = !IS_IOS;
     recog.interimResults = true;
     recog.maxAlternatives = 1;
 
@@ -1634,8 +1635,9 @@ registerProcessor('moji-capture', MojiCapture);`;
       if (state === 'recording') setStatus('<span class="dot"></span>聞き取り中…');
     };
     // iPhone の標準方式では、声を拾った・文字が来たときにメーターを動かす
-    recog.onsoundstart = () => { recogAct = Date.now(); pulseMeter(30); };
-    recog.onspeechstart = () => { recogAct = Date.now(); pulseMeter(45); };
+    recog.onaudiostart = () => { if (r === recog) diag.inc('標準 マイクの音が届き始めた'); };
+    recog.onsoundstart = () => { recogAct = Date.now(); diag.inc('標準 音を拾った'); pulseMeter(30); };
+    recog.onspeechstart = () => { recogAct = Date.now(); diag.inc('標準 声を拾った'); pulseMeter(45); };
     recog.onresult = (e) => {
       if (r !== recog) return;
       recogAct = Date.now();
@@ -1868,7 +1870,7 @@ registerProcessor('moji-capture', MojiCapture);`;
     const out = [
       '【文字おこし 動作の記録】' + fmtDate(Date.now()),
       `端末: ${os} ${browser}`,
-      `方式: ${engine() === 'whisper' ? '高精度' : '標準'} / モデル: ${c ? `${c.label} CPU×${c.threads}${c.device === 'webgpu' ? ' GPU' : ''}` : '未読み込み'}`,
+      `方式: ${engine() === 'whisper' ? '高精度' : '標準'} / モデル: ${c ? `${c.label} CPU×${c.threads}${c.device === 'webgpu' ? ' GPU' : ''}` : '未読み込み'}${engine() === 'whisper' ? '' : ` / 聞き続ける: ${recog && recog.continuous ? 'はい' : 'いいえ（1文ずつ）'}`}`,
       `複数CPU: ${window.crossOriginIsolated ? '使える' : '使えない'}（端末のCPU数 ${navigator.hardwareConcurrency || '不明'}）/ 1件の見込み ${whisper.msPerSec ? (whisper.msPerSec / 1000).toFixed(2) + '秒/音声1秒' : '-'}`,
       '― 数 ―', ...nums,
       '― 流れ ―', ...diag.lines,
