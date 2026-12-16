@@ -132,6 +132,7 @@
   #interim { color: #888; font-size: 16px; line-height: 1.6; min-height: 1.6em; margin-top: 4px; overflow-wrap: anywhere; }
   .meter { height: 6px; background: #e6e9ee; border-radius: 3px; overflow: hidden; }
   #meterBar { height: 100%; width: 0; background: #27ae60; transition: width .08s linear; }
+  #resumeBtn { width: 100%; margin: 8px 0 0; padding: 14px; font-size: 17px; font-weight: 700; color: #fff; background: #d35400; border: none; border-radius: 12px; }
   #meterBar.pseudo { background: #3b82f6; transition: width .1s linear; }
   #mode { font-size: 12px; margin-left: auto; }
   .count { font-size: 12px; color: var(--sub); text-align: right; }
@@ -221,6 +222,7 @@
     <span id="timer">00:00</span>
   </div>
   <div class="meter"><div id="meterBar"></div></div>
+  <button id="resumeBtn" type="button" class="hidden">文字が出ないときは、ここをタップして続ける</button>
 
   <nav class="actions">
     <button type="button" id="copyBtn">コピー</button>
@@ -370,9 +372,12 @@
     engine: 'browser', model: 'auto', punct: true, filler: true, time: false, fs: '18px', dict: '',
     // 日本語専用の探し方：beam（候補の数。1 は貪欲法）、civil（土木の用語を後押し）、hotwords（自分で足す言葉）、hotScore（加点）
     // keepAudio（高精度のとき録音も端末に残す）
-    beam: 0, civil: true, hotwords: '', hotScore: 3, keepAudio: true,
+    // civil は普段の会話で土木の言葉に寄せて誤ることがあるので、既定はオフ（土木の会議のときに設定でオンにする）
+    beam: 0, civil: false, hotwords: '', hotScore: 3, keepAudio: true,
   };
   let settings = { ...DEFAULT_SETTINGS, ...JSON.parse(localStorage.getItem(K.settings) || '{}') };
+  // 前の版で既定オンのまま保存された土木用語の後押しを、一度だけオフにする
+  if (!settings.civilV) { settings.civil = false; settings.civilV = 2; localStorage.setItem(K.settings, JSON.stringify(settings)); }
   const applyFont = () => document.documentElement.style.setProperty('--fs', settings.fs);
   applyFont();
 
@@ -646,7 +651,8 @@
   const reazonOpts = () => ({
     prompt: [settings.civil ? CIVIL_PROMPT : '', String(settings.hotwords || '').split(/[\s、,，]+/).filter(Boolean).join('、')].filter(Boolean).join(''),
     // 候補の数：用語の後押しを使うときは4（試験で、貪欲法より誤りが減り、処理時間の増えは約2割）
-    beam: Number(settings.beam) || (settings.civil || String(settings.hotwords || '').trim() ? 4 : 1),
+    // 候補を4つ残す探し方（遅い端末では、処理の速さを見て自動で速い方式に切り替える）
+    beam: Number(settings.beam) || 4,
     score: Number(settings.hotScore) || 3,
     // 漢字を含む2文字以上の言葉だけ（かな・カタカナだけの言葉は雑音から出やすくなるので後押ししない）
     hotwords: [...(settings.civil ? CIVIL_TERMS : []), ...String(settings.hotwords || '').split(/[\s、,，]+/)]
@@ -1442,7 +1448,7 @@ registerProcessor('moji-capture', MojiCapture);`;
 
   // ---------- 録音（端末の標準の音声認識） ----------
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-  const recBtn = $('recBtn'), stopBtn = $('stopBtn');
+  const recBtn = $('recBtn'), stopBtn = $('stopBtn'), resumeBtn = $('resumeBtn');
   let recog = null, state = 'idle', wakeLock = null, tick = null, startedAt = 0, baseDur = 0, pendingInterim = '';
   let restartTries = 0, starting = false;
 
@@ -1519,6 +1525,8 @@ registerProcessor('moji-capture', MojiCapture);`;
   // この端末で開始の合図が一度も来ていないときは、合図が来ない端末とみて、始まらない見張りはしない
   const watchRecog = () => {
     clearInterval(recogDog);
+    // iPhone は画面に触れずに始め直すと声が届かないので、見張りはせず「タップで続ける」に任せる
+    if (IS_IOS) return;
     recogDog = setInterval(() => {
       if (state !== 'recording' || engine() === 'whisper') { clearInterval(recogDog); return; }
       const now = Date.now(), last = Math.max(recogAct, recogAsk);
@@ -1587,6 +1595,7 @@ registerProcessor('moji-capture', MojiCapture);`;
     }
   };
   const halt = () => {
+    resumeBtn.classList.add('hidden');
     if (engine() === 'whisper') stopLive();
     else {
       try { recog.stop(); } catch (e) {}
@@ -1610,12 +1619,11 @@ registerProcessor('moji-capture', MojiCapture);`;
   if (!SR) {
     $('unsupported').classList.remove('hidden');
   } else {
-    // 音声認識を作る。iPhone では再開できなくなることがあるので、そのときは作り直す（古いものの知らせは無視する）
+    // 音声認識を作る（タップで続けるときに作り直す。古いものの知らせは無視する）
     const setupRecog = () => {
     const r = recog = new SR();
     recog.lang = 'ja-JP';
-    // iPhone の Safari は、聞き続ける設定（continuous）だと文字をほとんど返さないことがあるので、1文ずつ聞き取って自動で次を始める
-    recog.continuous = !IS_IOS;
+    recog.continuous = true;
     recog.interimResults = true;
     recog.maxAlternatives = 1;
 
@@ -1642,6 +1650,7 @@ registerProcessor('moji-capture', MojiCapture);`;
       if (r !== recog) return;
       recogAct = Date.now();
       recogOn = true; // 開始の合図が来ない端末でも、文字が届けば動いているとみる
+      resumeBtn.classList.add('hidden');
       restartTries = 0;
       pulseMeter(70 + Math.random() * 30);
       const now = Date.now();
@@ -1724,9 +1733,25 @@ registerProcessor('moji-capture', MojiCapture);`;
       if (state !== 'recording') return;
       setStatus('<span class="dot"></span>再開中…');
       startRecog();
+      // iPhone は、画面に触れずに再開した聞き取りには声が届かないことがある。文字が届くまで「タップで続ける」を出す
+      if (IS_IOS) resumeBtn.classList.remove('hidden');
     };
     };
     setupRecog();
+    // タップで続ける：画面に触れた操作の中で作り直して始める（iPhone はこうすると声が届く）
+    resumeBtn.onclick = () => {
+      resumeBtn.classList.add('hidden');
+      if (state !== 'recording' || engine() === 'whisper') return;
+      diag.inc('標準 タップで続けた回数');
+      commitInterim();
+      const old = recog;
+      setupRecog();
+      try { old.abort(); } catch (_) {}
+      recogOn = false;
+      restartTries = 0;
+      recogAsk = Date.now();
+      try { recog.start(); } catch (e) { startRecog(); }
+    };
   }
 
   recBtn.onclick = () => (state === 'recording' ? pauseRec() : startRec());
