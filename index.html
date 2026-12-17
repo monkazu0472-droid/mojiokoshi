@@ -687,6 +687,8 @@
               diag.inc(name + 'の件数');
               diag.inc(name + 'の音声(秒)', j.sec);
               diag.inc(name + 'の処理(秒)', sec);
+              const w = (diag.win ||= {}), c = (w[name] ||= [0, 0, 0]);
+              c[0]++; c[1] += j.sec; c[2] += sec;
               if (m.type === 'result') j.resolve(m.text || '');
               else j.reject(new Error(m.message));
             }
@@ -1076,7 +1078,16 @@ registerProcessor('moji-capture', MojiCapture);`;
     if (u.voice && u.sil >= 0.5 * SR && u.len >= 1 * SR) endUtt(false);
     else if (u.len >= 12 * SR) endUtt(true);
     else if (!u.voice && u.len >= 2 * SR) rec.utt = newUtt(rec.base + rec.pos); // 無音だけなら下書きにしない（録音には残っている）
-    else if (u.voice >= 0.5 * SR && reazon.idle() && Date.now() - rec.partialAt > 1500) runPartial();
+    // 清書が60秒以上遅れているときは、話している途中の書き直しをやめて清書に回す
+    else if (u.voice >= 0.5 * SR && reazon.idle() && Date.now() - rec.partialAt > 1500 && finalBack() <= 60) runPartial();
+  };
+  const finalBack = () => (rec.r ? (rec.r.audioLen - rec.r.doneLen) / SR : 0);
+  // 1分ごとに、下書きと清書の処理時間と清書の遅れを動作の記録に残す（遅れの原因を見分けるため）
+  const logMinute = (m) => {
+    const w = diag.win || {};
+    const f = (k) => (w[k] ? `${w[k][0]}件 ${w[k][1].toFixed(0)}秒分を${w[k][2].toFixed(0)}秒` : 'なし');
+    diag.log(`録音${m}分 下書き ${f('下書き')} / 清書 ${f('清書')} / 清書遅れ ${finalBack().toFixed(0)}秒`);
+    diag.win = {};
   };
   const flushSave = () => {
     if (!rec.save || !rec.save.len || !rec.r) return;
@@ -1111,6 +1122,8 @@ registerProcessor('moji-capture', MojiCapture);`;
     rec.save.len += pcm.length;
     if (rec.save.len >= 5 * SR) flushSave();
     rec.pos += pcm.length;
+    const m = Math.floor(rec.pos / (60 * SR));
+    if (m !== rec.minIdx) { if (rec.minIdx != null && m > rec.minIdx) logMinute(m); else diag.win = {}; rec.minIdx = m; }
     feedDraft(pcm);
   };
 
