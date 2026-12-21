@@ -357,6 +357,7 @@
   // ---------- 文字の整え ----------
   const FILLER = /(ええっと|えーっと|えーと|ええと|えっと|えー+|あー+|あのー+|あの〜+|そのー+|うーん+|うー+ん|んー+|まあー+)[、。\s]*/g;
   const FILLER_HEAD = /^(あの|その|まあ|なんか)(\s+|、)/;
+  const INTERJ = /(^|[、。？！\s])(?:あっ|ああ+|あ|えっ|おっ|はっ|ふっ|うっ)[っーぁ〜]*(?=[、。？！\s]|$)/g;
   // モデルが無音のときに作りがちな決まり文句
   const HALLUCINATION = /^(ご視聴ありがとうございました|ご視聴ありがとうございます|チャンネル登録(よろしくお願いします|お願いします)?|高評価|字幕|最後までご視聴|おやすみなさい)[。！!\s]*$/;
   const cleanText = (s) => {
@@ -364,7 +365,14 @@
     s = (s || '').trim().replace(/(.{4,40}?)\1{2,}/g, '$1').replace(/(.{1,3}?)\1{4,}/g, '$1$1');
     s = s.replace(/\?/g, '？').replace(/!/g, '！');
     if (HALLUCINATION.test(s)) return '';
-    if (settings.filler) s = s.replace(FILLER_HEAD, '').replace(FILLER, '');
+    if (settings.filler) {
+      s = s.replace(FILLER_HEAD, '').replace(FILLER, '');
+      // 句読点で区切られた「あっ」「ああ」などだけの所を消す（小さい声のとき物音や息から作られやすい）。
+      // 「ああいう」「あっという間」のような言葉の一部は消さない
+      s = s.replace(INTERJ, '$1')
+        .replace(/[、\s]+(?=[、。？！\s]|$)/g, '').replace(/([。？！])[、。？！\s]+/g, '$1')
+        .replace(/^[、。？！\s]+/, '');
+    }
     if (settings.punct) {
       s = s.replace(/([^\x00-\x7F])\s+(?=[^\x00-\x7F])/g, '$1、');
       s = s.replace(/、+/g, '、').replace(/^、|、$/g, '');
