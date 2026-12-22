@@ -192,6 +192,15 @@ export class RubCleaner {
     }
     return y;
   }
+  // 書き出し用：声を取り出した音に、元の音を1割だけ残す（声が不自然に途切れるのをやわらげる）
+  async voice(h) {
+    if (!this.net) await this.load();
+    let pk = 0;
+    for (let i = 0; i < h.length; i++) pk = Math.max(pk, Math.abs(h[i]));
+    if (pk < 1e-6) return h;
+    const k = 0.9 / pk, g = await this.voiceOnly(h.map((v) => v * k));
+    return h.map((v, i) => v * 0.1 + g[i] / k * 0.9);
+  }
   // 低い音を切った音 h を受け取り、擦れる音だけの所を静かにした音と、その場所（20ms ごとの 0/1）を返す
   async clean(h) {
     if (!this.net) await this.load();
