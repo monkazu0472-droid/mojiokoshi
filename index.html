@@ -166,6 +166,7 @@
     <span id="loadText"></span>
     <div class="bar"><div id="loadBar"></div></div>
   </div>
+  <div id="lowBox" class="warn hidden">声が小さく入っています。iPhone を話す人に近づけてください。</div>
   <div id="workBox" class="notice hidden">
     <span id="workText"></span>
     <div class="bar"><div id="workBar"></div></div>
@@ -427,6 +428,9 @@
     return out;
   };
   const pct = (sorted, p) => sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * p))];
+  // iPhone の録音には、音が完全に0の区間が混じることがある。静かな所の大きさを見誤るので、音量の計算から外す
+  const ZERO = 1e-6;
+  const sortedFrames = (fr) => Array.from(fr).filter((v) => v > ZERO).sort((x, y) => x - y);
   // 音量をそろえる倍率：大きい方から5%の所が -20dB になるよう増幅する（1〜200倍）。
   // ただし静かな所（下から10%）が -40dB を超えるほどは上げない（だまっている間に雑音を大きくしすぎない）
   const gainFor = (sorted) => (sorted.length
@@ -434,8 +438,18 @@
     : 1);
   // 声とみなす大きさ：静かな所（下から10%）の2.5倍
   const noiseThreshold = (a) => {
-    const fr = Array.from(frameRms(a)).sort((x, y) => x - y);
+    const fr = sortedFrames(frameRms(a));
     return fr.length ? Math.max(0.004, pct(fr, 0.1) * 2.5) : 0.004;
+  };
+  // 増幅する。大きい音は頭を切らず、0.6 から上をなだらかに抑える（音割れを防ぐ）
+  const amplify = (a, g) => {
+    if (g === 1) return a;
+    const out = new Float32Array(a.length);
+    for (let i = 0; i < a.length; i++) {
+      const v = a[i] * g, m = Math.abs(v);
+      out[i] = m <= 0.6 ? v : Math.sign(v) * (0.6 + 0.4 * Math.tanh((m - 0.6) / 0.4));
+    }
+    return out;
   };
   const resample = (data, rate) => {
     if (rate === SR) return data;
@@ -464,6 +478,20 @@
     for (let i = 0; i < a.length; i++) f[i] = a[i] / 32768;
     return f;
   };
+  // 録音の保存の形：増幅前の音を、区切りごとにいちばん大きい所が 0.9 になる倍率 k をかけて16bitにする（小さい音も粗くならない）
+  const packChunk = (f) => {
+    let pk = 0;
+    for (let i = 0; i < f.length; i++) { const m = Math.abs(f[i]); if (m > pk) pk = m; }
+    const k = pk > ZERO ? 0.9 / pk : 1;
+    return { b: toInt16(f.map((v) => v * k)).buffer, k };
+  };
+  // 2026-12-22 より前の録音は ArrayBuffer だけ（増幅した後の音）
+  const unpackChunk = (c) => {
+    if (c instanceof ArrayBuffer) return toF32(new Int16Array(c));
+    const f = toF32(new Int16Array(c.b));
+    for (let i = 0; i < f.length; i++) f[i] /= c.k;
+    return f;
+  };
   // 前後の無音を切る（声の前後0.3秒は残す）
   const trimSilence = (a, thr) => {
     const fr = frameRms(a), t = thr * 0.5;
@@ -472,6 +500,13 @@
     if (first < 0) return a;
     const s = Math.max(0, first * 320 - 4800), e = Math.min(a.length, (last + 1) * 320 + 4800);
     return s === 0 && e === a.length ? a : a.slice(s, e);
+  };
+  // 基準より大きい音の前後 sec 秒だけを残す（基準より大きい音がなければそのまま）
+  const trimAround = (a, thr, sec) => {
+    const fr = frameRms(a), first = fr.findIndex((v) => v > thr);
+    if (first < 0) return a;
+    const last = fr.findLastIndex((v) => v > thr), pad = Math.round(sec * SR);
+    return a.slice(Math.max(0, first * 320 - pad), Math.min(a.length, (last + 1) * 320 + pad));
   };
   // minS〜maxS 秒の間で、0.3秒の音量の合計がいちばん小さい所の真ん中（清書の区切りに使う）
   const quietCut = (a, minS, maxS) => {
@@ -720,6 +755,13 @@
       if (audio.byteOffset !== 0 || audio.buffer.byteLength !== audio.byteLength) audio = audio.slice();
       return new Promise((resolve, reject) => { this.q.push({ audio, opts, prio, resolve, reject }); this.pump(); });
     }
+    // まだ始めていない仕事をやめる
+    drop(prio) {
+      const d = this.q.filter((j) => j.prio === prio);
+      this.q = this.q.filter((j) => j.prio !== prio);
+      d.forEach((j) => j.reject(new Error('cancel')));
+      return d.length;
+    }
     pending(prio) { return this.q.filter((j) => j.prio === prio).length; }
     idle() { return this.ready && !this.busy && !this.q.length; }
     pump() {
@@ -834,7 +876,7 @@
       } catch (e) {
         // 複数 CPU の仕組みが合わない端末では、仕組みを外して読み込み直す
         if (window.crossOriginIsolated) {
-          localStorage.setItem('mojiokoshi.noCoi', '1');
+          localStorage.setItem('mojiokoshi.noCoi', fmtDate(Date.now()) + ' ' + e.message);
           localStorage.removeItem(K_BAD);
           toast('この端末に合わせて設定を変え、ページを読み込み直します', 4000);
           setTimeout(() => location.reload(), 2500);
@@ -853,7 +895,7 @@
   };
 
   // ---------- 録音の保存（端末の中の IndexedDB。外には送らない） ----------
-  // 16kHz・16bit・モノラルで、記録ごとに `記録id:0000001` の形のキーで順に足していく
+  // 16kHz・16bit・モノラルの増幅前の音（packChunk の形）で、記録ごとに `記録id:0000001` の形のキーで順に足していく
   let audioDBp = null;
   const audioDB = () => audioDBp || (audioDBp = new Promise((res, rej) => {
     const q = indexedDB.open('mojiokoshi-audio', 1);
@@ -880,17 +922,17 @@
     r.audioLen += a.length;
     r.duration = r.audioLen / SR;
     touch(r);
-    const key = keyOf(r, r.audioSeq);
-    memChunks.set(key, a);
-    audioTx('readwrite', (st) => st.put(a.buffer, key)).catch(() => {
+    const key = keyOf(r, r.audioSeq), c = packChunk(a);
+    memChunks.set(key, c);
+    audioTx('readwrite', (st) => st.put(c, key)).catch(() => {
       diag.inc('録音を保存できなかった回数');
       if (!saveWarned) { saveWarned = true; toast('録音を端末に保存できませんでした（空きが足りない可能性があります）。清書は続けます', 6000); }
     });
   };
   const getChunk = async (key) => {
     const m = memChunks.get(key);
-    if (m) return m;
-    try { const b = await audioTx('readonly', (st) => st.get(key)); return b ? new Int16Array(b) : null; } catch (e) { return null; }
+    if (m) return unpackChunk(m);
+    try { const c = await audioTx('readonly', (st) => st.get(key)); return c ? unpackChunk(c) : null; } catch (e) { return null; }
   };
   const deleteAudio = (r) => {
     [...memChunks.keys()].forEach((k) => { if (k.startsWith(r.id + ':')) memChunks.delete(k); });
@@ -910,10 +952,9 @@
           continue;
         }
         const key = keyOf(this.r, ++this.seq);
-        const c = await getChunk(key);
+        let f = await getChunk(key);
         memChunks.delete(key);
-        if (!c) { diag.inc('読めなかった録音の区切り'); continue; }
-        let f = toF32(c);
+        if (!f) { diag.inc('読めなかった録音の区切り'); continue; }
         const s = this.read;
         this.read += f.length;
         if (this.read <= this.skip) continue;
@@ -953,7 +994,8 @@
   };
   // 日本語専用の清書：文に分け、候補を4つ残す探し方で1つずつ文字にしてつなぐ
   const reazonFinal = async (piece, thr) => {
-    const parts = splitUtterances(piece, thr);
+    // 前後の長い無音は、声の前後0.3秒だけ残して切る（長い雑音が付いていると、文の終わりを出さないことがある）
+    const parts = splitUtterances(piece, thr).map((p) => ({ audio: trimAround(p.audio, thr, 0.3), gap: p.gap }));
     const texts = await Promise.all(parts.map((p) => reazon.run(p.audio, { beam: 4 }, 1)));
     let out = '', gap = 0;
     texts.forEach((t, i) => {
@@ -978,13 +1020,16 @@
     for (;;) {
       await reader.fill(MAX * SR, () => isLiveRec(r), () => fin.cancel);
       if (fin.cancel) throw new Error('cancel');
-      const buf = reader.buf;
-      if (!buf.length) break;
+      if (!reader.buf.length) break;
+      // この区切りの中で音量をそろえる
+      const gain = gainFor(sortedFrames(frameRms(reader.buf)));
+      const buf = amplify(reader.buf, gain);
       const last = buf.length < MAX * SR;
       const cut = last ? buf.length : quietCut(buf, MIN, MAX);
       const thr = noiseThreshold(buf);
       const cont = !last && quietAround(buf, cut, thr) < 0.8 * SR;
-      const piece = reader.take(cut);
+      const piece = buf.slice(0, cut);
+      reader.take(cut);
       const start = r.doneLen;
       // 声らしい音（0.3秒以上）がなければ文字にしない（無音から言葉をでっち上げるのを防ぐ）
       const fr = frameRms(piece);
@@ -993,7 +1038,7 @@
       let text = '';
       const ft = Date.now();
       if (voiced >= 15) text = isW ? await whisper.run(piece, {}, 1) : await reazonFinal(piece, thr);
-      diag.log(`清書 ${(cut / SR).toFixed(1)}秒分 ${((Date.now() - ft) / 1000).toFixed(1)}秒 ${cleanText(text).length}字`);
+      diag.log(`清書 ${(cut / SR).toFixed(1)}秒分 ${((Date.now() - ft) / 1000).toFixed(1)}秒 ${cleanText(text).length}字 増幅${gain.toFixed(0)}倍`);
       appendTo(r, text, `[${fmtDur(start / SR)}] `, cont);
       r.doneLen = start + cut;
       touch(r);
@@ -1034,7 +1079,7 @@ registerProcessor('moji-capture', MojiCapture);`;
     const r = rec.r;
     if (r) rec.drafts = rec.drafts.filter((d) => (d.start + d.end) / 2 > r.doneLen);
     if (!r || r !== current) { draftEl.textContent = ''; return; }
-    let t = rec.drafts.map((d) => d.text || '…').join('');
+    let t = rec.drafts.map((d) => d.text || '…').join('').replace(/…{2,}/g, '…');
     if (state === 'recording' && rec.partial) t += rec.partial + '…';
     draftEl.textContent = t.length > 400 ? '…' + t.slice(-400) : t;
     draftEl.scrollTop = draftEl.scrollHeight;
@@ -1057,8 +1102,8 @@ registerProcessor('moji-capture', MojiCapture);`;
     if (u.voice < 0.25 * SR) { renderDraft(); return; }
     const d = { start: u.start, end, text: '' };
     rec.drafts.push(d);
-    // 下書きが追いつかないほどたまったら、その分は清書を待つ
-    if (reazon.ready && reazon.pending(0) > 6) { d.text = '…'; diag.inc('下書きを省いた件数'); renderDraft(); return; }
+    // 清書を優先しているとき・下書きが追いつかないほどたまったときは、その分は清書を待つ
+    if (rec.hold || (reazon.ready && reazon.pending(0) > 6)) { d.text = '…'; diag.inc('下書きを省いた件数'); renderDraft(); return; }
     const t0 = Date.now();
     reazon.run(trimSilence(audio, rec.thr), { beam: 1 }, 0).then((t) => {
       d.text = cleanText(t);
@@ -1086,22 +1131,42 @@ registerProcessor('moji-capture', MojiCapture);`;
     if (u.voice && u.sil >= 0.5 * SR && u.len >= 1 * SR) endUtt(false);
     else if (u.len >= 12 * SR) endUtt(true);
     else if (!u.voice && u.len >= 2 * SR) rec.utt = newUtt(rec.base + rec.pos); // 無音だけなら下書きにしない（録音には残っている）
-    // 清書が60秒以上遅れているときは、話している途中の書き直しをやめて清書に回す
-    else if (u.voice >= 0.5 * SR && reazon.idle() && Date.now() - rec.partialAt > 1500 && finalBack() <= 60) runPartial();
+    else if (!rec.hold && u.voice >= 0.5 * SR && reazon.idle() && Date.now() - rec.partialAt > 1500) runPartial();
   };
   const finalBack = () => (rec.r ? (rec.r.audioLen - rec.r.doneLen) / SR : 0);
+  // 下書きと清書を同じモデルで処理する端末（iPhone など）では、清書が60秒以上遅れたら下書きを休み、30秒以内に追いついたら再開する
+  const updateHold = () => {
+    const back = finalBack(), h = !useWhisper() && (rec.hold ? back > 30 : back > 60);
+    if (h === rec.hold) return;
+    rec.hold = h;
+    if (h) { diag.inc('下書きを休んだ回数'); diag.inc('下書きを省いた件数', reazon.drop(0)); rec.partial = ''; }
+    diag.log(h ? '下書きを休む（清書を優先）' : '下書きを再開');
+    renderDraft();
+  };
+  // 声が小さい状態（-45dB より小さく、静かな所よりは4倍以上大きい音がある）が10秒続いたら知らせる
+  const checkLow = (so) => {
+    const v = pct(so, 0.95), low = v < 0.0056 && v > pct(so, 0.1) * 4;
+    rec.lowN = Math.max(0, Math.min(20, rec.lowN + (low ? 1 : -1)));
+    if (rec.lowN === 20 && !rec.low) { rec.low = true; diag.inc('声が小さいと知らせた回数'); }
+    else if (rec.lowN === 0) rec.low = false;
+  };
+  const dbOf = (v) => (20 * Math.log10(Math.max(v, 1e-7))).toFixed(0);
+  // 入ってきた音（増幅前）の大きさと、完全に0だった割合
+  const levelText = (fr) => {
+    const so = sortedFrames(fr), z = fr.length ? Math.round(100 * (1 - so.length / fr.length)) : 0;
+    return (so.length ? `声 ${dbOf(pct(so, 0.95))}dB 静か ${dbOf(pct(so, 0.1))}dB ` : '') + `音が0 ${z}%`;
+  };
   // 1分ごとに、下書きと清書の処理時間と清書の遅れを動作の記録に残す（遅れの原因を見分けるため）
   const logMinute = (m) => {
     const w = diag.win || {};
     const f = (k) => (w[k] ? `${w[k][0]}件 ${w[k][1].toFixed(0)}秒分を${w[k][2].toFixed(0)}秒` : 'なし');
-    diag.log(`録音${m}分 下書き ${f('下書き')} / 清書 ${f('清書')} / 清書遅れ ${finalBack().toFixed(0)}秒`);
+    diag.log(`録音${m}分 下書き ${f('下書き')} / 清書 ${f('清書')} / 清書遅れ ${finalBack().toFixed(0)}秒 / ${levelText(rec.minFrames)}`);
+    rec.minFrames = [];
     diag.win = {};
   };
   const flushSave = () => {
     if (!rec.save || !rec.save.len || !rec.r) return;
-    const a = new Int16Array(rec.save.len);
-    let o = 0;
-    for (const c of rec.save.parts) for (let i = 0; i < c.length; i++) a[o++] = Math.max(-32768, Math.min(32767, Math.round(c[i] * 32767)));
+    const a = joinF32(rec.save.parts, rec.save.len);
     rec.save = { parts: [], len: 0 };
     putChunk(rec.r, a);
   };
@@ -1113,20 +1178,24 @@ registerProcessor('moji-capture', MojiCapture);`;
     rec.lastRx = now;
     const raw = resample(input, rec.rate);
     // 直近15秒の 20ms ごとの音量（増幅する前）から、増幅の倍率と声の基準を決める
-    for (let s = 0; s + 320 <= raw.length; s += 320) rec.frames.push(rmsOf(raw, s, s + 320));
+    for (let s = 0; s + 320 <= raw.length; s += 320) { const v = rmsOf(raw, s, s + 320); rec.frames.push(v); rec.minFrames.push(v); }
     if (rec.frames.length > 750) rec.frames.splice(0, rec.frames.length - 750);
     if (rec.frames.length >= 25 && now - rec.thrAt > 500) {
-      const so = rec.frames.slice().sort((a, b) => a - b);
-      const g = gainFor(so);
-      rec.gain = rec.gain ? rec.gain * 0.6 + g * 0.4 : g;
-      if (rec.frames.length >= 100) rec.thr = Math.max(0.004, pct(so, 0.1) * rec.gain * 2.5);
+      const so = sortedFrames(rec.frames);
+      if (so.length >= 25) {
+        const g = gainFor(so);
+        // 声が大きくなったときはすぐに下げ、小さくなったときはゆっくり上げる
+        rec.gain = rec.gain && g > rec.gain ? rec.gain * 0.6 + g * 0.4 : g;
+        if (so.length >= 100) { rec.thr = Math.max(0.004, pct(so, 0.1) * rec.gain * 2.5); checkLow(so); }
+        diag.max('音量の増幅(最大・倍)', Math.round(rec.gain));
+      }
+      updateHold();
       rec.thrAt = now;
-      diag.max('音量の増幅(最大・倍)', Math.round(rec.gain));
     }
-    const gain = rec.gain || 1;
-    const pcm = gain === 1 ? raw : raw.map((v) => Math.max(-1, Math.min(1, v * gain)));
+    // 増幅するのは画面の音量と下書きだけ。録音は増幅前の音で残し、清書のときに音量をそろえる
+    const pcm = amplify(raw, rec.gain || 1);
     showLevel(rmsOf(pcm));
-    rec.save.parts.push(pcm);
+    rec.save.parts.push(raw);
     rec.save.len += pcm.length;
     if (rec.save.len >= 5 * SR) flushSave();
     rec.pos += pcm.length;
@@ -1197,7 +1266,7 @@ registerProcessor('moji-capture', MojiCapture);`;
     const r = current;
     if (rec.r !== r) { rec.drafts = []; rec.partial = ''; }
     Object.assign(rec, {
-      r, base: r.audioLen, pos: 0, gain: 0, frames: [], thr: 0.004, thrAt: 0, save: { parts: [], len: 0 },
+      r, base: r.audioLen, pos: 0, gain: 0, frames: [], minFrames: [], hold: false, low: false, lowN: 0, thr: 0.004, thrAt: 0, save: { parts: [], len: 0 },
       utt: newUtt(r.audioLen), partial: '', partialAt: 0, rx: 0, lastRx: performance.now(), t0: performance.now(),
     });
     try {
@@ -1238,8 +1307,7 @@ registerProcessor('moji-capture', MojiCapture);`;
     const el = (performance.now() - rec.t0) / 1000;
     if (el > 1) diag.log(`録音停止 ${el.toFixed(0)}秒 音の受け取り${(100 * rec.rx / (el * rec.rate)).toFixed(1)}%`);
     if (rec.frames.length >= 25) {
-      const so = rec.frames.slice().sort((x, y) => x - y), db = (v) => (20 * Math.log10(Math.max(v, 1e-7))).toFixed(0);
-      diag.log(`入ってきた音 声 ${db(pct(so, 0.95))}dB 静か ${db(pct(so, 0.1))}dB 増幅 ${Math.round(rec.gain || 1)}倍`);
+      diag.log(`入ってきた音（最後の15秒） ${levelText(rec.frames)} 増幅 ${Math.round(rec.gain || 1)}倍`);
     }
     Object.assign(rec, { proc: null, src: null, stream: null, ctx: null });
     // 残りの録音を保存してから録音を終える（清書が最後まで読めるように、この順番にする）
@@ -1272,6 +1340,7 @@ registerProcessor('moji-capture', MojiCapture);`;
     const recording = state === 'recording';
     document.body.dataset.state = state;
     document.body.dataset.final = fin.running ? '1' : '';
+    $('lowBox').classList.toggle('hidden', !(recording && rec.low));
     recBtn.classList.toggle('hidden', recording);
     stopBtn.classList.toggle('hidden', !recording);
     recBtn.disabled = state === 'starting' || fileBusy;
@@ -1279,7 +1348,7 @@ registerProcessor('moji-capture', MojiCapture);`;
     if (state === 'starting') statusEl.textContent = 'マイクを準備しています…';
     else if (recording) {
       const back = (rec.r.audioLen - rec.r.doneLen) / SR;
-      statusEl.innerHTML = '<span class="dot"></span>録音中' + (back > 60 ? `（清書は ${fmtDur(back)} 分 遅れ）` : '');
+      statusEl.innerHTML = '<span class="dot"></span>録音中' + (rec.hold ? `（清書を優先しています・遅れ ${fmtDur(back)}）` : back > 60 ? `（清書は ${fmtDur(back)} 分 遅れ）` : '');
     } else if (fileBusy) statusEl.textContent = '音声ファイルを読み込んでいます…';
     else if (fr) statusEl.textContent = '清書しています…';
     else statusEl.textContent = '録音開始を押して話してください';
@@ -1325,16 +1394,13 @@ registerProcessor('moji-capture', MojiCapture);`;
         for (let i = 0; i < ch.length; i++) data[i] += ch[i] / decoded.numberOfChannels;
       }
       data = resample(data, decoded.sampleRate);
-      // 音量をそろえる（録音と同じ考え方）
-      const g = gainFor(Array.from(frameRms(data)).sort((x, y) => x - y));
-      if (g > 1.5) for (let i = 0; i < data.length; i++) data[i] = Math.max(-1, Math.min(1, data[i] * g));
-      diag.log(`音声ファイル ${(data.length / SR).toFixed(0)}秒 増幅 ${g.toFixed(1)}倍`);
+      diag.log(`音声ファイル ${(data.length / SR).toFixed(0)}秒 ${levelText(frameRms(data))}`);
       const name = file.name.replace(/\.[^.]+$/, '');
       if (isEmpty(current)) { current.title = name; touch(current); }
       else current = newRecord(name);
       const r = current;
       // 録音と同じ形で端末に保存してから清書する（あとで WAV に書き出せる）
-      for (let i = 0; i < data.length; i += 5 * SR) putChunk(r, toInt16(data.subarray(i, i + 5 * SR)));
+      for (let i = 0; i < data.length; i += 5 * SR) putChunk(r, data.slice(i, i + 5 * SR));
       flushPersist();
       showCurrent();
       queueFinal(r);
@@ -1384,6 +1450,11 @@ registerProcessor('moji-capture', MojiCapture);`;
     let parts = [];
     try { parts = await audioTx('readonly', (st) => st.getAll(audioRange(current.id))); } catch (e) {}
     if (!parts || !parts.length) return toast('この記録には録音が残っていません', 4000);
+    // 増幅前の音は小さいので、録音全体を同じ倍率で聞きやすい大きさにする（以前の録音は増幅済みなのでそのまま）
+    const fr = [];
+    for (const p of parts) if (!(p instanceof ArrayBuffer)) for (const v of frameRms(unpackChunk(p))) fr.push(v);
+    const g = gainFor(sortedFrames(fr));
+    parts = parts.map((p) => (p instanceof ArrayBuffer ? p : toInt16(amplify(unpackChunk(p), g)).buffer));
     const n = parts.reduce((s, p) => s + p.byteLength, 0);
     const h = new DataView(new ArrayBuffer(44));
     const w = (o, s) => [...s].forEach((c, i) => h.setUint8(o + i, c.charCodeAt(0)));
@@ -1393,6 +1464,15 @@ registerProcessor('moji-capture', MojiCapture);`;
   };
 
   // ---------- その他 ----------
+  // 複数の CPU を使えない理由の手がかり
+  const coiWhy = () => {
+    if (window.crossOriginIsolated) return '';
+    const sw = navigator.serviceWorker, off = localStorage.getItem('mojiokoshi.noCoi');
+    return ' 理由: ' + (off ? `以前の読み込み失敗で仕組みを外した${off === '1' ? '' : '（' + off + '）'}`
+      : !sw ? '仕組み（サービスワーカー）に対応していない'
+      : !sw.controller ? '仕組みがまだ動いていない'
+      : '仕組みは動いているが、ブラウザが認めていない');
+  };
   $('diagBtn').onclick = async () => {
     const os = (UA.match(/(iPhone|iPad|Android)[^;)]*(;[^;)]*)?/) || [IS_MOBILE ? 'スマホ' : 'PC'])[0];
     const browser = (UA.match(/(Version\/[\d.]+.*Safari|CriOS\/[\d.]+|FxiOS\/[\d.]+|Edg\/[\d.]+|Chrome\/[\d.]+|Firefox\/[\d.]+)/) || [''])[0];
@@ -1401,7 +1481,7 @@ registerProcessor('moji-capture', MojiCapture);`;
       '【文字おこし 動作の記録】' + fmtDate(Date.now()),
       `端末: ${os} ${browser}`,
       `下書き: ${reazon.ready ? reazon.cfg.key : '未読み込み'} / 清書: ${useWhisper() ? whisper.cfg.key : reazon.ready ? reazon.cfg.key : '未読み込み'}`,
-      `複数CPU: ${window.crossOriginIsolated ? '使える' : '使えない'}（端末のCPU数 ${navigator.hardwareConcurrency || '不明'}）`,
+      `複数CPU: ${window.crossOriginIsolated ? '使える' : '使えない'}（端末のCPU数 ${navigator.hardwareConcurrency || '不明'}）${coiWhy()}`,
       `この記録: 録音 ${fmtDur(current.audioLen / SR)} / 清書済み ${fmtDur(current.doneLen / SR)} / ${current.text.length}字`,
       '― 数 ―', ...nums,
       '― 流れ ―', ...diag.lines,
