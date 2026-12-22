@@ -167,6 +167,7 @@
     <div class="bar"><div id="loadBar"></div></div>
   </div>
   <div id="lowBox" class="warn hidden">声が小さく入っています。iPhone を話す人に近づけてください。</div>
+  <div id="rubBox" class="warn hidden">擦れる音が多く入っています。ポケットの中で iPhone が動かないようにすると、聞き取りやすくなります。</div>
   <div id="workBox" class="notice hidden">
     <span id="workText"></span>
     <div class="bar"><div id="workBar"></div></div>
@@ -432,9 +433,11 @@
   const ZERO = 1e-6;
   const sortedFrames = (fr) => Array.from(fr).filter((v) => v > ZERO).sort((x, y) => x - y);
   // 音量をそろえる倍率：大きい方から5%の所が -20dB になるよう増幅する（1〜200倍）。
-  // ただし静かな所（下から10%）が -40dB を超えるほどは上げない（だまっている間に雑音を大きくしすぎない）
+  // ただし静かな所（下から10%）が -40dB を超えるほどは上げない（だまっている間に雑音を大きくしすぎない）。
+  // 声がたまにしか入らないときに声をつぶさないよう、大きい方から10番目の所が 0.3 を超えるほども上げない
   const gainFor = (sorted) => (sorted.length
-    ? Math.min(200, Math.max(1, Math.min(0.1 / Math.max(pct(sorted, 0.95), 1e-6), 0.01 / Math.max(pct(sorted, 0.1), 1e-7))))
+    ? Math.min(200, Math.max(1, Math.min(0.1 / Math.max(pct(sorted, 0.95), 1e-6), 0.01 / Math.max(pct(sorted, 0.1), 1e-7),
+      0.3 / Math.max(sorted[Math.max(0, sorted.length - 10)], 1e-6))))
     : 1);
   // 声とみなす大きさ：静かな所（下から10%）の2.5倍
   const noiseThreshold = (a) => {
@@ -450,6 +453,41 @@
       out[i] = m <= 0.6 ? v : Math.sign(v) * (0.6 + 0.4 * Math.tanh((m - 0.6) / 0.4));
     }
     return out;
+  };
+  // 2次のフィルタ（続きの音を順に渡せるよう、前の値を覚えておく）
+  const biquad = (type, f, q) => {
+    const w = 2 * Math.PI * f / SR, c = Math.cos(w), al = Math.sin(w) / (2 * q), hi = type === 'high';
+    const a0 = 1 + al, b0 = (hi ? 1 + c : 1 - c) / 2 / a0, b1 = (hi ? -(1 + c) : 1 - c) / a0, a1 = -2 * c / a0, a2 = (1 - al) / a0;
+    let x1 = 0, x2 = 0, y1 = 0, y2 = 0;
+    return (a) => {
+      const out = new Float32Array(a.length);
+      for (let i = 0; i < a.length; i++) {
+        const v = b0 * a[i] + b1 * x1 + b0 * x2 - a1 * y1 - a2 * y2;
+        x2 = x1; x1 = a[i]; y2 = y1; y1 = v; out[i] = v;
+      }
+      return out;
+    };
+  };
+  // 120Hz より低い音を切る。ポケットの中などで擦れる音は、100Hz より低い「ゴソゴソ」が声よりずっと大きい
+  const lowCut = () => { const p = biquad('high', 120, 0.5412), q = biquad('high', 120, 1.3066); return (a) => q(p(a)); };
+  const lowOnly = () => biquad('low', 100, 0.7071);
+  // 低い擦れ音の割合：低い音が、声の大きさ（低い音を切った後の上位5%）の0.35倍を超え、しかも残りの音より大きい 20ms の割合
+  const rubShare = (low, high) => {
+    const so = sortedFrames(high);
+    if (!low.length || !so.length) return 0;
+    const t = Math.max(0.35 * pct(so, 0.95), 1e-4);
+    let c = 0;
+    for (let i = 0; i < low.length; i++) if (low[i] > t && low[i] > high[i]) c++;
+    return c / low.length;
+  };
+  // 「シャカシャカ」した高い擦れ音の割合：3.5kHz より高い音が主な 20ms の割合（ふつうの話し声では6%まで）
+  const hissShare = (raw, high) => {
+    const so = sortedFrames(high), hf = frameRms(biquad('high', 3500, 0.7071)(raw));
+    if (!so.length) return 0;
+    const t = Math.max(0.15 * pct(so, 0.95), 1e-4);
+    let c = 0;
+    for (let i = 0; i < high.length; i++) if (high[i] > t && hf[i] > 0.6 * high[i]) c++;
+    return c / high.length;
   };
   const resample = (data, rate) => {
     if (rate === SR) return data;
@@ -674,8 +712,8 @@
     };`;
   // 日本語専用（ReazonSpeech）。中身は reazon-engine.js。beam 1 は下書き（速い）、4 は清書
   const REAZON_WORKER = () => `
-    import { ReazonASR } from '${new URL('reazon-engine.js', location.href).href}';
-    let asr = null;
+    import { ReazonASR, RubCleaner } from '${new URL('reazon-engine.js?v=20261223', location.href).href}';
+    let asr = null, rub = null;
     self.onmessage = async (e) => {
       const m = e.data;
       if (m.type === 'load') {
@@ -694,6 +732,9 @@
         } catch (err) {
           self.postMessage({ type: 'loaderror', message: String((err && err.message) || err) });
         }
+      } else if (m.type === 'run' && m.clean) {
+        try { rub = rub || new RubCleaner(); self.postMessage({ type: 'result', id: m.id, out: await rub.clean(m.audio) }); }
+        catch (err) { self.postMessage({ type: 'runerror', id: m.id, message: String((err && err.message) || err) }); }
       } else if (m.type === 'run') {
         try { self.postMessage({ type: 'result', id: m.id, text: await asr.transcribe(m.audio, m.beam || 1) }); }
         catch (err) { self.postMessage({ type: 'runerror', id: m.id, message: String((err && err.message) || err) }); }
@@ -726,13 +767,13 @@
             this.jobs.delete(m.id);
             this.busy = false;
             if (j) {
-              const sec = (Date.now() - j.t0) / 1000, name = j.prio === 0 ? '下書き' : '清書';
+              const sec = (Date.now() - j.t0) / 1000, name = j.opts.clean ? '擦れ音の処理' : j.prio === 0 ? '下書き' : '清書';
               diag.inc(name + 'の件数');
               diag.inc(name + 'の音声(秒)', j.sec);
               diag.inc(name + 'の処理(秒)', sec);
               const w = (diag.win ||= {}), c = (w[name] ||= [0, 0, 0]);
               c[0]++; c[1] += j.sec; c[2] += sec;
-              if (m.type === 'result') j.resolve(m.text || '');
+              if (m.type === 'result') j.resolve(m.out || m.text || '');
               else j.reject(new Error(m.message));
             }
             this.pump();
@@ -1009,6 +1050,47 @@
     });
     return out;
   };
+  // 清書の前に、低い音を切り、擦れる音だけの所を静かにする。mask は静かにした所（20ms ごとの 0/1）。
+  // tail は前の区切りで処理したが使わなかった残り。二度処理しないよう、その終わりの1秒からやり直してつなぐ
+  let rubFailed = 0;
+  const cleanSection = async (raw, tail) => {
+    const audio = lowCut()(raw), high = frameRms(audio), mask = new Uint8Array(high.length);
+    const share = rubShare(frameRms(lowOnly()(raw)), high);
+    let from = 0;
+    if (tail && tail.audio.length > SR) {
+      const keep = Math.floor((tail.audio.length - SR / 2) / 320);
+      audio.set(tail.audio.subarray(0, keep * 320));
+      mask.set(tail.mask.subarray(0, keep));
+      from = keep * 320 - 25 * 320;
+    }
+    // 擦れる音のない区切りは、低い音を切るだけにする（モデルの処理は清書と同じくらい時間がかかるため）
+    if (!reazon.ready || rubFailed >= 2 || (share < 0.02 && hissShare(raw, high) < 0.08)) return { audio, mask, share };
+    try {
+      const c = await reazon.run(lowCut()(raw).slice(from), { clean: true }, 1);
+      const o = from ? 25 : 0; // つなぎ目の前の0.5秒は、前の結果を使う
+      audio.set(c.audio.subarray(o * 320), from + o * 320);
+      mask.set(c.mask.subarray(o), from / 320 + o);
+    } catch (e) {
+      if (e.message === 'cancel') throw e;
+      rubFailed++;
+      diag.log('擦れ音の処理ができませんでした ' + e.message);
+    }
+    return { audio, mask, share };
+  };
+  // 静かにした所を記録に残す（録音の書き出しで使う）。[始まり, 終わり] を 20ms 単位で足していく
+  const addRubs = (r, mask, start, len) => {
+    if (!mask.some((v) => v)) return 0;
+    const list = (r.rubs ||= []), o = Math.round(start / 320), n = Math.min(mask.length, Math.floor(len / 320));
+    let c = 0;
+    for (let i = 0; i < n; i++) {
+      if (!mask[i]) continue;
+      c++;
+      const last = list[list.length - 1];
+      if (last && last[1] === o + i) last[1]++;
+      else list.push([o + i, o + i + 1]);
+    }
+    return c / Math.max(1, n);
+  };
   const finalize = async (r) => {
     await ensureModels();
     const isW = useWhisper();
@@ -1016,14 +1098,16 @@
     // 区切りの長さ：Whisper は 20〜28秒、日本語専用は 15〜25秒。その間のいちばん静かな所で切る
     const MIN = isW ? 20 : 15, MAX = isW ? 28 : 25;
     const reader = new AudioReader(r, r.doneLen);
+    let tail = null;
     const t0 = Date.now();
     for (;;) {
       await reader.fill(MAX * SR, () => isLiveRec(r), () => fin.cancel);
       if (fin.cancel) throw new Error('cancel');
       if (!reader.buf.length) break;
-      // この区切りの中で音量をそろえる
-      const gain = gainFor(sortedFrames(frameRms(reader.buf)));
-      const buf = amplify(reader.buf, gain);
+      // 擦れる音をおさえてから、この区切りの中で音量をそろえる
+      const cl = await cleanSection(reader.buf, tail);
+      const gain = gainFor(sortedFrames(frameRms(cl.audio)));
+      const buf = amplify(cl.audio, gain);
       const last = buf.length < MAX * SR;
       const cut = last ? buf.length : quietCut(buf, MIN, MAX);
       const thr = noiseThreshold(buf);
@@ -1031,6 +1115,8 @@
       const piece = buf.slice(0, cut);
       reader.take(cut);
       const start = r.doneLen;
+      tail = { audio: cl.audio.slice(cut), mask: cl.mask.slice(cut / 320) };
+      const rubbed = addRubs(r, cl.mask, start, cut);
       // 声らしい音（0.3秒以上）がなければ文字にしない（無音から言葉をでっち上げるのを防ぐ）
       const fr = frameRms(piece);
       let voiced = 0;
@@ -1038,7 +1124,7 @@
       let text = '';
       const ft = Date.now();
       if (voiced >= 15) text = isW ? await whisper.run(piece, {}, 1) : await reazonFinal(piece, thr);
-      diag.log(`清書 ${(cut / SR).toFixed(1)}秒分 ${((Date.now() - ft) / 1000).toFixed(1)}秒 ${cleanText(text).length}字 増幅${gain.toFixed(0)}倍`);
+      diag.log(`清書 ${(cut / SR).toFixed(1)}秒分 ${((Date.now() - ft) / 1000).toFixed(1)}秒 ${cleanText(text).length}字 増幅${gain.toFixed(0)}倍` + (cl.share >= 0.02 || rubbed >= 0.02 ? ` 擦れ音${Math.round(100 * cl.share)}% 静かにした所${Math.round(100 * rubbed)}%` : ''));
       appendTo(r, text, `[${fmtDur(start / SR)}] `, cont);
       r.doneLen = start + cut;
       touch(r);
@@ -1150,6 +1236,21 @@ registerProcessor('moji-capture', MojiCapture);`;
     if (rec.lowN === 20 && !rec.low) { rec.low = true; diag.inc('声が小さいと知らせた回数'); }
     else if (rec.lowN === 0) rec.low = false;
   };
+  // 低い擦れ音が直近15秒の3割以上ある状態が10秒続いたら知らせる（ポケットの中では画面が見えないので、止めたときにも知らせる）
+  const RUB_TIP = 'ポケットの中で iPhone が動かないようにすると、聞き取りやすくなります。';
+  const checkRub = () => {
+    const hot = rubShare(rec.lowFrames, rec.frames) > 0.3;
+    rec.rubN = Math.max(0, Math.min(20, rec.rubN + (hot ? 1 : -1)));
+    if (hot) rec.rubSec += 0.5;
+    if (rec.rubN === 20 && !rec.rub) { rec.rub = true; diag.inc('擦れ音が多いと知らせた回数'); }
+    else if (rec.rubN === 0) rec.rub = false;
+  };
+  // 入ってきた音の粗さ：完全に0の点の割合と、音の大きさが16bitの目盛り何個分か（小さいほど粗く、増幅するとザラザラになる）
+  const roughText = () => {
+    const g = rec.grain, so = sortedFrames(rec.minFrames);
+    rec.grain = { n: 0, z: 0 };
+    return g.n ? ` 0の点 ${Math.round(100 * g.z / g.n)}% 声は目盛り${so.length ? Math.round(pct(so, 0.95) * 32768) : 0}個分` : '';
+  };
   const dbOf = (v) => (20 * Math.log10(Math.max(v, 1e-7))).toFixed(0);
   // 入ってきた音（増幅前）の大きさと、完全に0だった割合
   const levelText = (fr) => {
@@ -1160,8 +1261,8 @@ registerProcessor('moji-capture', MojiCapture);`;
   const logMinute = (m) => {
     const w = diag.win || {};
     const f = (k) => (w[k] ? `${w[k][0]}件 ${w[k][1].toFixed(0)}秒分を${w[k][2].toFixed(0)}秒` : 'なし');
-    diag.log(`録音${m}分 下書き ${f('下書き')} / 清書 ${f('清書')} / 清書遅れ ${finalBack().toFixed(0)}秒 / ${levelText(rec.minFrames)}`);
-    rec.minFrames = [];
+    diag.log(`録音${m}分 下書き ${f('下書き')} / 清書 ${f('清書')} / 清書遅れ ${finalBack().toFixed(0)}秒 / ${levelText(rec.minFrames)} 擦れ音 ${Math.round(100 * rubShare(rec.minLow, rec.minFrames))}%${roughText()}`);
+    rec.minFrames = []; rec.minLow = [];
     diag.win = {};
   };
   const flushSave = () => {
@@ -1177,23 +1278,29 @@ registerProcessor('moji-capture', MojiCapture);`;
     if (now - rec.lastRx > 300 + 1000 * input.length / rec.rate) diag.inc('音の受け取りが0.3秒以上遅れた回数');
     rec.lastRx = now;
     const raw = resample(input, rec.rate);
-    // 直近15秒の 20ms ごとの音量（増幅する前）から、増幅の倍率と声の基準を決める
-    for (let s = 0; s + 320 <= raw.length; s += 320) { const v = rmsOf(raw, s, s + 320); rec.frames.push(v); rec.minFrames.push(v); }
-    if (rec.frames.length > 750) rec.frames.splice(0, rec.frames.length - 750);
+    for (let i = 0; i < raw.length; i++) if (raw[i] === 0) rec.grain.z++;
+    rec.grain.n += raw.length;
+    // 直近15秒の 20ms ごとの音量（低い音を切った後、増幅する前）から、増幅の倍率と声の基準を決める
+    const cut = rec.cutLow(raw), low = rec.onlyLow(raw);
+    for (let s = 0; s + 320 <= raw.length; s += 320) {
+      const v = rmsOf(cut, s, s + 320), l = rmsOf(low, s, s + 320);
+      rec.frames.push(v); rec.minFrames.push(v); rec.lowFrames.push(l); rec.minLow.push(l);
+    }
+    if (rec.frames.length > 750) { rec.frames.splice(0, rec.frames.length - 750); rec.lowFrames.splice(0, rec.lowFrames.length - 750); }
     if (rec.frames.length >= 25 && now - rec.thrAt > 500) {
       const so = sortedFrames(rec.frames);
       if (so.length >= 25) {
         const g = gainFor(so);
         // 声が大きくなったときはすぐに下げ、小さくなったときはゆっくり上げる
         rec.gain = rec.gain && g > rec.gain ? rec.gain * 0.6 + g * 0.4 : g;
-        if (so.length >= 100) { rec.thr = Math.max(0.004, pct(so, 0.1) * rec.gain * 2.5); checkLow(so); }
+        if (so.length >= 100) { rec.thr = Math.max(0.004, pct(so, 0.1) * rec.gain * 2.5); checkLow(so); checkRub(); }
         diag.max('音量の増幅(最大・倍)', Math.round(rec.gain));
       }
       updateHold();
       rec.thrAt = now;
     }
     // 増幅するのは画面の音量と下書きだけ。録音は増幅前の音で残し、清書のときに音量をそろえる
-    const pcm = amplify(raw, rec.gain || 1);
+    const pcm = amplify(cut, rec.gain || 1);
     showLevel(rmsOf(pcm));
     rec.save.parts.push(raw);
     rec.save.len += pcm.length;
@@ -1243,7 +1350,10 @@ registerProcessor('moji-capture', MojiCapture);`;
       Object.assign(rec, { ctx, stream, src, proc, rate: ctx.sampleRate });
       src.connect(proc);
       proc.connect(ctx.destination);
-      diag.log(`録音開始 受け取り方=${how} ${ctx.sampleRate}Hz`);
+      let set = {};
+      try { set = stream.getAudioTracks()[0].getSettings(); } catch (e) {}
+      const onOff = (v) => (v == null ? '不明' : v ? '入' : '切');
+      diag.log(`録音開始 受け取り方=${how} ${ctx.sampleRate}Hz マイク=${set.sampleRate || '不明'}Hz こだま消し=${onOff(set.echoCancellation)} 雑音消し=${onOff(set.noiseSuppression)} 音量合わせ=${onOff(set.autoGainControl)}`);
     } catch (e) {
       stream.getTracks().forEach((t) => t.stop());
       throw e;
@@ -1266,7 +1376,7 @@ registerProcessor('moji-capture', MojiCapture);`;
     const r = current;
     if (rec.r !== r) { rec.drafts = []; rec.partial = ''; }
     Object.assign(rec, {
-      r, base: r.audioLen, pos: 0, gain: 0, frames: [], minFrames: [], hold: false, low: false, lowN: 0, thr: 0.004, thrAt: 0, save: { parts: [], len: 0 },
+      r, base: r.audioLen, pos: 0, gain: 0, frames: [], minFrames: [], lowFrames: [], minLow: [], cutLow: lowCut(), onlyLow: lowOnly(), grain: { n: 0, z: 0 }, rub: false, rubN: 0, rubSec: 0, hold: false, low: false, lowN: 0, thr: 0.004, thrAt: 0, save: { parts: [], len: 0 },
       utt: newUtt(r.audioLen), partial: '', partialAt: 0, rx: 0, lastRx: performance.now(), t0: performance.now(),
     });
     try {
@@ -1309,6 +1419,7 @@ registerProcessor('moji-capture', MojiCapture);`;
     if (rec.frames.length >= 25) {
       diag.log(`入ってきた音（最後の15秒） ${levelText(rec.frames)} 増幅 ${Math.round(rec.gain || 1)}倍`);
     }
+    if (rec.rubSec >= 20 && rec.rubSec > el * 0.2) toast('擦れる音が多く入っていました。' + RUB_TIP, 8000);
     Object.assign(rec, { proc: null, src: null, stream: null, ctx: null });
     // 残りの録音を保存してから録音を終える（清書が最後まで読めるように、この順番にする）
     flushSave();
@@ -1341,6 +1452,7 @@ registerProcessor('moji-capture', MojiCapture);`;
     document.body.dataset.state = state;
     document.body.dataset.final = fin.running ? '1' : '';
     $('lowBox').classList.toggle('hidden', !(recording && rec.low));
+    $('rubBox').classList.toggle('hidden', !(recording && rec.rub));
     recBtn.classList.toggle('hidden', recording);
     stopBtn.classList.toggle('hidden', !recording);
     recBtn.disabled = state === 'starting' || fileBusy;
@@ -1451,10 +1563,23 @@ registerProcessor('moji-capture', MojiCapture);`;
     try { parts = await audioTx('readonly', (st) => st.getAll(audioRange(current.id))); } catch (e) {}
     if (!parts || !parts.length) return toast('この記録には録音が残っていません', 4000);
     // 増幅前の音は小さいので、録音全体を同じ倍率で聞きやすい大きさにする（以前の録音は増幅済みなのでそのまま）
-    const fr = [];
-    for (const p of parts) if (!(p instanceof ArrayBuffer)) for (const v of frameRms(unpackChunk(p))) fr.push(v);
+    // 低い音を切り、清書で「擦れる音だけ」とわかった所は小さくする（保存してある録音は変えない）
+    const cut = lowCut(), quiet = new Set(), fr = [];
+    for (const [s, e] of current.rubs || []) for (let i = s; i < e; i++) quiet.add(i);
+    let pos = 0;
+    parts = parts.map((p) => {
+      if (p instanceof ArrayBuffer) { pos += p.byteLength / 2; return p; }
+      const a = cut(unpackChunk(p));
+      frameRms(a).forEach((v, i) => { if (!quiet.has(Math.floor(pos / 320) + i)) fr.push(v); });
+      if (quiet.size) for (let i = 0; i < a.length; i++) {
+        const q = (pos + i) / 320 - 0.5, k = Math.floor(q), t = q - k;
+        a[i] *= 1 - 0.9 * ((quiet.has(k) ? 1 - t : 0) + (quiet.has(k + 1) ? t : 0));
+      }
+      pos += a.length;
+      return a;
+    });
     const g = gainFor(sortedFrames(fr));
-    parts = parts.map((p) => (p instanceof ArrayBuffer ? p : toInt16(amplify(unpackChunk(p), g)).buffer));
+    parts = parts.map((p) => (p instanceof ArrayBuffer ? p : toInt16(amplify(p, g)).buffer));
     const n = parts.reduce((s, p) => s + p.byteLength, 0);
     const h = new DataView(new ArrayBuffer(44));
     const w = (o, s) => [...s].forEach((c, i) => h.setUint8(o + i, c.charCodeAt(0)));

@@ -14,8 +14,7 @@ const SR = 16000;
 const PAD = Math.round(0.9 * SR); // 公式ライブラリと同じく、前後に 0.9 秒の無音を足す
 
 // ---------- ファイルの読み込み（2回目からは端末に保存したものを使う） ----------
-async function fetchCached(name, onProgress) {
-  const url = REPO + name;
+async function fetchCached(name, onProgress, url = REPO + name) {
   let cache = null;
   try { cache = await caches.open(CACHE_NAME); } catch (e) {}
   if (cache) {
@@ -144,6 +143,85 @@ export function fbank(samples) {
     }
   }
   return { data: out, frames: numFrames };
+}
+
+// ---------- 擦れる音を静かにする（GTCRN） ----------
+// ポケットの中などで布や物が擦れる音は、声のない所で「ない言葉」のもとになる。
+// 小さなモデル（gtcrn.onnx）で声を取り出し、声のある所を見分ける。声の所は元の音のまま使い、擦れる音だけの所をモデルの音（ほぼ無音）に替える。
+// モデル：GTCRN（https://github.com/Xiaobin-Rong/gtcrn）。MIT License, Copyright (c) 2024 Rong Xiaobin
+// Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated
+// documentation files (the "Software"), to deal in the Software without restriction, including without limitation the
+// rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit
+// persons to whom the Software is furnished to do so, subject to the following conditions:
+// The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE
+// WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR
+// COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR
+// OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+const HOP = 256, FR = 320; // モデルの刻み（16ms）、音量を見る刻み（20ms）
+const SQ_HANN = Float64Array.from({ length: NFFT }, (_, i) => Math.sqrt(0.5 - 0.5 * Math.cos(2 * Math.PI * i / NFFT)));
+export class RubCleaner {
+  async load() {
+    const buf = await fetchCached('gtcrn.onnx', null, new URL('gtcrn.onnx', import.meta.url).href);
+    this.net = await ort.InferenceSession.create(new Uint8Array(buf), { executionProviders: ['wasm'], graphOptimizationLevel: 'all' });
+  }
+  // 声だけを取り出した音
+  async voiceOnly(x) {
+    const T = (n, d) => new ort.Tensor('float32', new Float32Array(n), d);
+    let conv = T(16896, [2, 1, 16, 16, 33]), tra = T(96, [2, 3, 1, 1, 16]), inter = T(1056, [2, 1, 33, 16]);
+    const y = new Float32Array(x.length), re = new Float64Array(NFFT), im = new Float64Array(NFFT), K = NFFT / 2;
+    // はじめの1秒を先に一度通し、モデルを音に慣らす
+    const warm = Math.min(Math.floor(SR / HOP), Math.floor(x.length / HOP));
+    for (let k = -warm; (k - 1) * HOP < x.length; k++) {
+      const s = (k < 0 ? k + warm : k - 1) * HOP;
+      for (let i = 0; i < NFFT; i++) { re[i] = (x[s + i] || 0) * SQ_HANN[i]; im[i] = 0; }
+      fft(re, im);
+      const mix = new Float32Array((K + 1) * 2);
+      for (let b = 0; b <= K; b++) { mix[2 * b] = re[b]; mix[2 * b + 1] = im[b]; }
+      const o = await this.net.run({ mix: new ort.Tensor('float32', mix, [1, K + 1, 1, 2]), conv_cache: conv, tra_cache: tra, inter_cache: inter });
+      conv = o.conv_cache_out; tra = o.tra_cache_out; inter = o.inter_cache_out;
+      if (k < 0) continue;
+      // 逆変換（虚部の符号を反対にして同じ計算を使う）
+      const e = o.enh.data;
+      for (let b = 0; b <= K; b++) {
+        re[b] = e[2 * b]; im[b] = -e[2 * b + 1];
+        if (b > 0 && b < K) { re[NFFT - b] = re[b]; im[NFFT - b] = -im[b]; }
+      }
+      fft(re, im);
+      for (let i = 0; i < NFFT; i++) if (s + i >= 0 && s + i < y.length) y[s + i] += re[i] / NFFT * SQ_HANN[i];
+    }
+    return y;
+  }
+  // 低い音を切った音 h を受け取り、擦れる音だけの所を静かにした音と、その場所（20ms ごとの 0/1）を返す
+  async clean(h) {
+    if (!this.net) await this.load();
+    const n = Math.floor(h.length / FR), mask = new Uint8Array(n);
+    // モデルに合う大きさにそろえる
+    let pk = 0;
+    for (let i = 0; i < h.length; i++) pk = Math.max(pk, Math.abs(h[i]));
+    if (n < 25 || pk < 1e-6) return { audio: h, mask };
+    const k = 0.9 / pk, x = h.map((v) => v * k), g = await this.voiceOnly(x);
+    const rms = (a) => Float32Array.from({ length: n }, (_, i) => { let s = 0; for (let j = i * FR; j < (i + 1) * FR; j++) s += a[j] * a[j]; return Math.sqrt(s / FR); });
+    const rg = rms(g), rh = rms(x);
+    const at = (a, p) => { const s = Array.from(a).sort((p1, p2) => p1 - p2); return s.length ? s[Math.floor((s.length - 1) * p)] : 0; };
+    const near = (a, i, w) => { for (let j = Math.max(0, i - w); j <= Math.min(n - 1, i + w); j++) if (a[j]) return true; return false; };
+    const level = at(rg.filter((v) => v > 1e-4), 0.9) * 0.12;
+    const loud = rg.map((v) => (level && v > level ? 1 : 0));
+    // 0.18秒のうち0.08秒以上に声が残っていれば声とみなし、前後0.24秒も声に含める
+    const voice = loud.map((_, i) => { let c = 0; for (let j = Math.max(0, i - 4); j <= Math.min(n - 1, i + 4); j++) c += loud[j]; return c >= 4 ? 1 : 0; });
+    const on = voice.map((_, i) => (near(voice, i, 12) ? 1 : 0));
+    const base = at(rh.filter((_, i) => voice[i]), 0.7) * 0.2;
+    // 声がないのに音が大きい所と、その前後0.3秒が「擦れる音だけの所」
+    const noisy = rh.map((v, i) => (!on[i] && v > base ? 1 : 0));
+    for (let i = 0; i < n; i++) mask[i] = !on[i] && near(noisy, i, 15) ? 1 : 0;
+    const out = new Float32Array(h.length);
+    for (let i = 0; i < h.length; i++) {
+      const p = i / FR - 0.5, a = Math.max(0, Math.min(n - 1, Math.floor(p))), b = Math.min(n - 1, a + 1), t = Math.max(0, Math.min(1, p - a));
+      const w = mask[a] * (1 - t) + mask[b] * t;
+      out[i] = h[i] * (1 - w) + g[i] / k * w;
+    }
+    return { audio: out, mask };
+  }
 }
 
 // ---------- 認識の本体 ----------
