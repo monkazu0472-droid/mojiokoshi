@@ -11,6 +11,8 @@ const FILES = {
 };
 const CACHE_NAME = 'reazonspeech-k2-v2';
 const SR = 16000;
+// 清書で「文字なし」（0番）の点数をこれだけ下げ、聞き取りにくい言葉の抜けを減らす。2以上にすると、言っていない言葉が増える
+const BLANK_PENALTY = 1;
 const PAD = Math.round(0.9 * SR); // 公式ライブラリと同じく、前後に 0.9 秒の無音を足す
 
 // ---------- ファイルの読み込み（2回目からは端末に保存したものを使う） ----------
@@ -353,6 +355,7 @@ export class ReazonASR {
       const tuples = [];
       for (let i = 0; i < n; i++) {
         const h = hyps[i], row = logits.subarray(i * V, (i + 1) * V);
+        row[0] -= BLANK_PENALTY;
         let mx = -Infinity; for (let k = 0; k < V; k++) if (row[k] > mx) mx = row[k];
         let se = 0; for (let k = 0; k < V; k++) se += Math.exp(row[k] - mx);
         const lz = mx + Math.log(se);

@@ -724,7 +724,7 @@
     };`;
   // 日本語専用（ReazonSpeech）。中身は reazon-engine.js。beam 1 は下書き（速い）、4 は清書
   const REAZON_WORKER = () => `
-    import { ReazonASR, RubCleaner } from '${new URL('reazon-engine.js?v=20261223b', location.href).href}';
+    import { ReazonASR, RubCleaner } from '${new URL('reazon-engine.js?v=20261223c', location.href).href}';
     let asr = null, rub = null;
     self.onmessage = async (e) => {
       const m = e.data;
@@ -1055,7 +1055,8 @@
     const texts = await Promise.all(parts.map((p) => reazon.run(p.audio, { beam: 4 }, 1)));
     let out = '', gap = 0;
     texts.forEach((t, i) => {
-      t = (t || '').trim();
+      // モデルが混ぜる不要な記号を消す（「」は残す）
+      t = (t || '').replace(/⁉/g, '？').replace(/[〈〉《》［］\[\]【】]|^\s*・/g, '').trim();
       if (t) {
         if (out && settings.punct) out += sentenceSep(out, gap);
         out += t;
