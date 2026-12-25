@@ -10,7 +10,9 @@
   // CPU を複数同時に使うための仕組み（coi-sw.js）を入れ、初回だけ読み込み直す。
   // この仕組みで読み込めなかった端末では、仕組みを外して使う（通信の失敗で外れていた端末は、元に戻す）
   const NET_ERR = /fetch|network|load failed|importing a module|読み込めませんでした|connection/i;
-  if (NET_ERR.test(localStorage.getItem('mojiokoshi.noCoi') || '')) localStorage.removeItem('mojiokoshi.noCoi');
+  // 印が「1」なのは、理由を残していなかった前の版のもの。一度だけ消して試し直す（また失敗したら、日時と理由の付いた印になる）
+  const oldCoi = localStorage.getItem('mojiokoshi.noCoi') || '';
+  if (oldCoi === '1' || NET_ERR.test(oldCoi)) localStorage.removeItem('mojiokoshi.noCoi');
   // 録音や清書の途中では読み込み直さない（録音が途切れるため）
   const reloadIfFree = () => { if (!window.pageBusy || !window.pageBusy()) location.reload(); };
   if (localStorage.getItem('mojiokoshi.noCoi')) {
@@ -325,7 +327,7 @@
 
 <div id="toast"></div>
 
-<script src="gemini-asr.js?v=20261223a"></script>
+<script src="gemini-asr.js?v=20261225b"></script>
 <script>
 (() => {
   // 仕組み：録音を端末に確実に残し（5秒ごと）、話しながらは日本語専用モデルで灰色の下書きを出す。
@@ -1304,19 +1306,21 @@
     if (gem.r) return;
     while (gem.tasks.length) {
       const r = gem.r = gem.tasks[0];
-      const job = gem.job = { cancel: false, skip: false };
+      const job = gem.job = { cancel: false, skip: false, lines: [], log(m) { diag.log(m); this.lines.push(m); } };
       gem.phase = 'read'; gem.p = 0;
       lockScreen();
       render();
       try { await geminiFinal(r, job); }
       catch (e) {
-        diag.log('Gemini の清書を終えられませんでした ' + e.message);
+        job.log('Gemini の清書を終えられませんでした ' + e.message);
         // 通信の失敗・混雑は、つながったときや画面に戻ったときに自動で続ける。それ以外は止める
         const again = /^(net|busy)$/.test(e.code) && (r.gs && (r.gs.tries || 0) < 3);
         if (again) setTimeout(() => gemAgain(['wait']), 180000);
         if (r.gs) r.gs.st = again ? 'wait' : 'stop';
         if (e.message !== 'cancel') toast(`Gemini で清書できませんでした（${e.message}）。${again ? 'つながったら自動で続けます' : '端末の中で作った文字を使います'}`, 8000);
       }
+      // うまくいかなかった所をあとで調べられるよう、流れを記録に残す（話した内容は入らない）
+      gPut(r, 'l', { at: Date.now(), lines: job.lines.slice(-200) }).catch(() => {});
       gem.tasks.shift();
       gem.r = null;
     }
@@ -1373,39 +1377,42 @@
     const pieces = GA.planPieces(fr, n), blocks = n > GA.PIECE_MAX * SR ? GA.planBlocks(n) : [];
     const total = [...pieces, ...blocks].reduce((t, [s, e]) => t + e - s, 0);
     const vocab = vocabList();
-    const got = { p: [], b: [] };
-    let done = 0, row = 0, stop = null, last = null;
+    const got = { p: [], b: [], a: [], w: [] }; // 短い区切り・長い区切り・抜けた所の聞き直し・話した人の調べ直し
+    let done = 0, row = 0, stop = null, last = null, all = total;
+    const span = (x) => `${fmtDur(x.s)}〜${fmtDur(x.e)}`;
     const run = async (kind, list) => {
-      while (list.length && !stop && !job.cancel) {
-        const [s, e] = list.shift(), id = kind + (from + s) + '-' + (from + e);
-        const x = { s: (from + s) / SR, e: (from + e) / SR, words: have.get(id) || null };
+      while (list.length && !stop && !job.cancel && !job.skip) {
+        const [s, e, more] = list.shift(), id = kind + (from + s) + '-' + (from + e);
+        const x = { ...more, s: (from + s) / SR, e: (from + e) / SR, words: have.get(id) || null };
         got[kind].push(x);
         if (!x.words) {
           try {
-            const words = await GA.transcribe({ key, wav: await load(s, e), sec: (e - s) / SR, vocab, isCancel: () => job.cancel || !!stop, log: (m) => diag.log(m) });
+            const words = await GA.transcribe({ key, wav: await load(s, e), sec: (e - s) / SR, vocab, isCancel: () => job.cancel || job.skip || !!stop, log: (m) => job.log(`${m}（${span(x)}）`) });
             for (const w of words) { w.s += x.s; w.e += x.s; }
             x.words = words;
             row = 0;
+            if (!words.length) job.log(`Gemini の返事が空 ${span(x)}`);
             gPut(r, 'r' + id, { id, words }).catch(() => {});
           } catch (err) {
             if (err.message === 'cancel') continue;
             last = err;
+            job.log(`Gemini で文字にできなかった ${span(x)} ${err.message}`);
             // キーの誤り・1日の上限は続けても同じ。混雑は3回続いたらあきらめる
             if (/^(key|day|bad)$/.test(err.code) || ++row >= 3) stop ||= err;
           }
         }
         done += e - s;
-        gem.p = done / total;
+        gem.p = done / all;
         render();
       }
     };
     gem.phase = 'send';
-    diag.log(`Gemini 開始 ${(n / SR).toFixed(0)}秒 増幅${gain.toFixed(0)}倍 短い区切り${pieces.length} 長い区切り${blocks.length}`);
+    job.log(`Gemini 開始 ${(n / SR).toFixed(0)}秒 増幅${gain.toFixed(0)}倍 短い区切り${pieces.length} 長い区切り${blocks.length}`);
     render();
     await Promise.all([run('b', blocks), run('p', pieces), run('p', pieces)]);
     stopIf();
     if (stop || !got.p.some((x) => x.words)) throw stop || last;
-    diag.log(`Gemini の返事がそろった ${((Date.now() - t0) / 1000).toFixed(0)}秒`);
+    job.log(`Gemini の返事がそろった ${((Date.now() - t0) / 1000).toFixed(0)}秒`);
     // 聞きもらしを補うため、端末の中の清書が終わるのを待つ（「待たずに仕上げる」を押したら、そこまでの分で補う）
     gem.phase = 'wait';
     while (fin.tasks.includes(r)) {
@@ -1417,7 +1424,23 @@
     stopIf();
     const local = (await gAll(r, 'u')).flat().filter((u) => u.s >= from / SR);
     got.p.sort((a, b) => a.s - b.s); got.b.sort((a, b) => a.s - b.s);
-    const out = formatLines(GA.merge({ pieces: got.p, blocks: blocks.length || got.b.length ? got.b : got.p, local }), r.gs.head ? r.names || [] : []);
+    const parts = { pieces: got.p, blocks: got.b.length ? got.b : got.p, local, again: got.a, who: got.w };
+    let lines = GA.merge(parts);
+    // 抜けた所と、話した人がわからない所を1回だけ送り直す。うまくいかなくても、ここまでの分で仕上げる
+    const plan = GA.planExtra(lines, r.audioLen / SR), toList = (list) => list.map((x) => [Math.max(0, Math.round(x.s * SR) - from), Math.min(n, Math.round(x.e * SR) - from), { from: x.from, to: x.to }]).filter(([s, e]) => e - s > SR);
+    const again = toList(plan.again), who = got.b.length ? toList(plan.who) : [];
+    if (!job.skip && again.length + who.length) {
+      const lenOf = (list) => list.reduce((t, [s, e]) => t + e - s, 0), count = (ls) => `補い${ls.filter((x) => x.fill).length} 不明${ls.filter((x) => !x.fill && x.g < 0).length}`;
+      job.log(`送り直し 抜けた所${again.length}（${Math.round(lenOf(again) / SR)}秒） 話した人${who.length}（${Math.round(lenOf(who) / SR)}秒） 前 ${count(lines)}`);
+      gem.phase = 'again'; gem.p = done = row = 0; stop = null;
+      all = lenOf(again) + lenOf(who);
+      render();
+      await Promise.all([run('a', again), run('w', who)]);
+      stopIf();
+      lines = GA.merge(parts);
+      job.log(`送り直しのあと ${count(lines)}${stop ? ' 途中でやめた ' + stop.message : ''}`);
+    }
+    const out = formatLines(lines, r.gs.head ? r.names || [] : []);
     if (!out.text) throw new Error('声が見つかりませんでした');
     // 端末の中で作った文字（手で直した分も）は消さずに残し、「前の文字に切り替える」で戻せるようにする
     await keepText(r);
@@ -1429,7 +1452,7 @@
     if (!failed && got.b.every((x) => x.words)) delete r.gs;
     else r.gs.st = 'part'; // できた文字を手で直しているかもしれないので、自動では続けない
     if (r === rec.r) renderDraft();
-    diag.log(`Gemini おわり ${((Date.now() - t0) / 1000).toFixed(0)}秒 ${out.text.length}字 話した人${out.names.length || 1}人 補い${out.fills}か所 失敗${failed}か所`);
+    job.log(`Gemini おわり ${((Date.now() - t0) / 1000).toFixed(0)}秒 ${out.text.length}字 話した人${out.names.length || 1}人 補い${out.fills}か所 失敗${failed}か所`);
     toast(failed ? `Gemini で文字にできなかった所が ${failed} か所あり、端末の中の文字〔 〕で補いました` : 'Gemini で清書しました', failed ? 7000 : 3000);
   };
   // 話した人ごとに行を分けて文字にする。端末の中の清書で補った所は〔 〕で囲む。used は前からある人の名前（続けて録音したとき、別の記号にする）
@@ -2006,11 +2029,12 @@ registerProcessor('moji-capture', MojiCapture);`;
     $('timer').textContent = fmtDur(recording && rec.r === current ? (rec.base + rec.pos) / SR : current.audioLen / SR || current.duration || 0);
     // 清書の進み具合（録音を終えた後）
     const of = gr && gr !== current ? `（${gr.title}）` : '';
-    $('workCancel').textContent = gr && gem.phase === 'wait' ? '待たずに仕上げる' : 'やめる';
+    $('workCancel').textContent = gr && /^(wait|again)$/.test(gem.phase) ? '待たずに仕上げる' : 'やめる';
     if (gr) {
       workBox.classList.remove('hidden');
       const left = Math.max(0, gr.audioLen - gr.doneLen) / SR;
       $('workText').textContent = gem.phase === 'wait' ? `聞きもらしを確かめています${of}… 残り ${fmtDur(left)}`
+        : gem.phase === 'again' ? `抜けた所を聞き直しています${of}… ${Math.round(gem.p * 100)}%（画面を開いたままに）`
         : gem.phase === 'read' ? `録音を読んでいます${of}…` : `Gemini で清書しています${of}… ${Math.round(gem.p * 100)}%（画面を開いたままに）`;
       $('workBar').style.width = Math.round((gem.phase === 'wait' ? (gr.audioLen ? gr.doneLen / gr.audioLen : 0) : gem.p) * 100) + '%';
     } else if (fr && !(recording && rec.r === fr)) {
@@ -2032,7 +2056,7 @@ registerProcessor('moji-capture', MojiCapture);`;
     $('playBtn').classList.toggle('hidden', recording || state === 'starting' || !(current.audioLen > SR) || !!pl.r);
   };
   $('workCancel').onclick = () => {
-    if (gem.r && gem.phase === 'wait') { gem.job.skip = true; return; }
+    if (gem.r && /^(wait|again)$/.test(gem.phase)) { gem.job.skip = true; return; }
     if (gem.r) { gem.job.cancel = true; if (gem.r.gs) gem.r.gs.st = 'stop'; }
     fin.cancel = true;  $('workText').textContent = 'いま処理中の区切りが終わったら止めます…';
   };
@@ -2218,10 +2242,11 @@ registerProcessor('moji-capture', MojiCapture);`;
     flush();
     const base = safeName(r.title, '録音') + '_解析用';
     const files = sets.map((s, i) => imaWav(`${base}${sets.length > 1 ? i + 1 : ''}.wav`, s.blocks, s.len));
-    const old = await gAll(r, 'v');
+    const old = await gAll(r, 'v'), flow = (await gAll(r, 'l'))[0];
     const text = [
       `【録音】${fmtDur(total / SR)} 音の倍率 ${g.toFixed(2)}`, ...files.map((f, i) => `${f.name}：${fmtDur(sets[i].at / SR)} から`),
-      '', `【文字】${r.by || ''}`, r.text, ...old.flatMap((v) => ['', `【前の文字】${v.by || ''}`, v.text]), '', diagText(r),
+      '', `【文字】${r.by || ''}`, r.text, ...old.flatMap((v) => ['', `【前の文字】${v.by || ''}`, v.text]),
+      ...(flow ? ['', `【Gemini の流れ】${fmtDate(flow.at)}`, ...flow.lines] : []), '', diagText(r),
     ].join('\n');
     return [...files, new File([text], base + '.txt', { type: 'text/plain' })];
   };
@@ -2348,7 +2373,7 @@ registerProcessor('moji-capture', MojiCapture);`;
   };
   // カーソルの所の言葉が、録音のどこにあるか。文ごとの時刻から探し、見つからなければ文字の位置の割合で決める
   const timeOfText = async (r, cur) => {
-    const uni = (r.by === 'Gemini' ? (await gAll(r, 'r')).filter((x) => x.id[0] === 'p').flatMap((x) => x.words) : []).concat(r.by === 'Gemini' ? [] : (await gAll(r, 'u')).flat());
+    const uni = (r.by === 'Gemini' ? (await gAll(r, 'r')).filter((x) => /^[pa]/.test(x.id)).flatMap((x) => x.words) : []).concat(r.by === 'Gemini' ? [] : (await gAll(r, 'u')).flat());
     let all = '';
     const ts = [];
     uni.sort((a, b) => a.s - b.s).forEach((w) => { const t = bare(w.t), d = Math.max(0, (w.e - w.s) || 0); for (let i = 0; i < t.length; i++) ts.push(w.s + d * i / t.length); all += t; });

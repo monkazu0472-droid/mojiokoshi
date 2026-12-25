@@ -1,12 +1,15 @@
 // Gemini（Google の文字おこし専用モデル）に録音を送って文字にする部品。画面には触らず、計算と通信だけを行う。
 // 流れ：短い区切り（40〜58秒）で言葉を、長い区切り（14分・2分ずつ重ねる）で話した人を調べ、時刻で合わせる。
-// 短く区切ると言葉の抜けが減り、長いと同じ人に同じ番号が付きやすいため、両方を使う
+// 短く区切ると言葉の抜けが減り、長いと同じ人に同じ番号が付きやすいため、両方を使う。
+// それでも抜けた所はさらに短く、話した人がわからない所は前後を付けて、1回だけ送り直す
 (function (root) {
   const SR = 16000, FR = 320; // 20ms
   const MODEL = 'gemini-transcribe-1';
   const API = 'https://generativelanguage.googleapis.com/v1beta/';
   const LONG = 14 * 60, HOP = 12 * 60;       // 話した人を調べる区切り（秒）。モデルの上限は15分
   const PIECE_MIN = 40, PIECE_MAX = 58;      // 言葉を調べる区切り（秒）
+  const AGAIN = { max: 25, gap: 4, pad: 1, total: 600 };                        // 抜けた所の聞き直し（秒）
+  const WHO = { max: 300, hop: 240, gap: 20, pad: 45, min: 5, total: 1800 };    // 話した人の調べ直し（秒）
   const RPM = 25, TPM = 90000, TOK = 25;     // 無料枠（1分30回・10万トークン）より少し控えめに送る。音は1秒25トークン
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const err = (code, msg) => Object.assign(new Error(msg), { code });
@@ -163,8 +166,9 @@
     }
     return out;
   };
-  // 長い区切りどうしを、重なった2分の話し方で見比べ、録音全体で同じ人に同じ番号を付ける
-  const linkSpeakers = (blocks) => {
+  // 長い区切りどうしを、重なった2分の話し方で見比べ、録音全体で同じ人に同じ番号を付ける。
+  // who：話した人の調べ直し。前後のわかっている所と見比べて番号を付け、わからなかった所だけに使う
+  const linkSpeakers = (blocks, who = []) => {
     const line = [];
     let count = 0, prev = null;
     blocks.forEach((b, i) => {
@@ -184,7 +188,25 @@
       for (const t of turns) { const m = (t.s + t.e) / 2; if (m >= from && m < to) line.push(t); }
       prev = { turns, e: b.e };
     });
-    return line;
+    for (const b of who) {
+      const turns = toTurns(b.words).filter((t) => t.e > t.s), pairs = {}, len = {}, map = {}, used = new Set();
+      for (const t of turns) {
+        len[t.k] = (len[t.k] || 0) + t.e - t.s;
+        for (const p of line) { const v = overlap(t, p); if (v > 0) pairs[t.k + '\t' + p.g] = (pairs[t.k + '\t' + p.g] || 0) + v; }
+      }
+      Object.entries(pairs).sort((x, y) => y[1] - x[1]).forEach(([k, v]) => {
+        const [a, g] = k.split('\t');
+        if (v >= 0.8 && map[a] == null && !used.has(g)) { map[a] = +g; used.add(g); }
+      });
+      const add = [];
+      for (const t of turns) {
+        // 前後にいない人は新しい番号にする。ごく短い声だけの人は、わからないままにする
+        if (map[t.k] == null) { if (len[t.k] < 3) continue; map[t.k] = count++; }
+        if (line.reduce((s, p) => s + overlap(t, p), 0) < 0.2 * (t.e - t.s)) add.push({ ...t, g: map[t.k] });
+      }
+      line.push(...add);
+    }
+    return line.sort((x, y) => x.s - y.s);
   };
   const plain = (s) => s.replace(/[\s、。？！?!…「」〔〕]/g, '');
   // 2文字ずつの組が、b の中にどれだけあるか（同じ言葉を二度書かないため）
@@ -197,11 +219,12 @@
   };
   // pieces：短い区切り {s,e,words}（失敗した所は words が null）、blocks：長い区切り {s,e,words}、
   // local：端末の中で文字にした分 {s,e,t}。返すのは {s,e,t,g,fill}（g は人の番号、わからなければ -1。fill は端末の文字で補った所）
-  const merge = ({ pieces, blocks, local }) => {
-    const line = linkSpeakers(blocks.filter((b) => b.words && b.words.length));
+  // again：抜けた所の聞き直し {s,e,from,to,words}（from〜to が抜けた所）、who：話した人の調べ直し {s,e,words}
+  const merge = ({ pieces, blocks, local, again = [], who = [] }) => {
+    const some = (list) => list.filter((b) => b.words && b.words.length);
+    const line = linkSpeakers(some(blocks), some(who).sort((x, y) => x.s - y.s));
     const out = [];
-    for (const p of pieces) {
-      if (!p.words) continue;
+    const put = (p) => {
       // 短い区切りでは、短いあいづちの前後で人を取り違えやすいので、文ごとに長い区切りの結果と見比べる
       const turns = toTurns(p.words, true), votes = {};
       const vote = (t) => { const v = {}; for (const x of line) { const o = overlap(t, x); if (o > 0) v[x.g] = (v[x.g] || 0) + o; } return v; };
@@ -214,6 +237,19 @@
         const g = a && a[1] >= 0.6 * (t.e - t.s) ? +a[0] : b && b[1] >= 0.3 ? +b[0] : -1;
         out.push({ s: Number.isFinite(t.s) ? t.s : p.s, e: Number.isFinite(t.e) ? t.e : p.e, t: t.t, g });
       });
+    };
+    some(pieces).forEach(put);
+    // 聞き直した分は、抜けていた所の言葉だけを使う（前後に付けた音の言葉は、もう文字になっている）
+    const had = out.slice();
+    for (const p of some(again)) {
+      const words = p.words.filter((w) => {
+        if (!Number.isFinite(w.s) || !Number.isFinite(w.e)) return alike(w.t, had.filter((x) => x.e > p.s - 6 && x.s < p.e + 6).map((x) => x.t).join('')) < 0.4;
+        const m = (w.s + w.e) / 2;
+        return m >= p.from - 0.5 && m <= p.to + 0.5 && !had.some((x) => m > x.s && m < x.e);
+      });
+      const near = had.filter((x) => x.e > p.s - 3 && x.s < p.e + 3).map((x) => x.t).join('');
+      const fresh = toTurns(words, true).filter((t) => plain(t.t).length < 4 || alike(t.t, near) < 0.6);
+      if (fresh.length) put({ ...p, words: fresh });
     }
     out.sort((x, y) => x.s - y.s);
     // Gemini が文字にしなかった所を、端末の文字で補う
@@ -223,10 +259,33 @@
       const failed = pieces.some((p) => !p.words && (u.s + u.e) / 2 >= p.s && (u.s + u.e) / 2 < p.e);
       let cover = 0, near = '';
       for (const x of out) { cover += overlap(u, { s: x.s - 0.3, e: x.e + 0.3 }); if (x.e > u.s - 6 && x.s < u.e + 6) near += x.t; }
-      if (failed || (cover < 0.3 * (u.e - u.s) && alike(u.t, near) < 0.4)) fills.push({ s: u.s, e: u.e, t: u.t, g: -1, fill: true, failed });
+      if (failed || (cover < 0.3 * (u.e - u.s) && alike(u.t, near) < 0.4)) fills.push({ s: u.s, e: u.e, t: u.t, g: -1, fill: true, failed, known: line.some((x) => overlap(u, x) > 0.3) });
     }
     return out.concat(fills).sort((x, y) => x.s - y.s);
   };
+  // 合わせた結果から、送り直す所を決める（単位は秒。len：録音の長さ）。
+  // again：端末の文字で補った所を25秒まで、who：話した人がわからない所を前後45秒を付けて5分まで
+  const planExtra = (lines, len) => {
+    const again = [], who = [], runs = [];
+    let sum = 0, c = null;
+    for (const x of lines.filter((l) => l.fill)) {
+      if (c && x.s - c.to <= AGAIN.gap && x.e - c.from <= AGAIN.max) c.to = Math.max(c.to, x.e);
+      else again.push(c = { from: x.s, to: x.e });
+    }
+    for (const x of again) { x.s = Math.max(0, x.from - AGAIN.pad); x.e = Math.min(len, x.to + AGAIN.pad); }
+    for (const x of lines.filter((l) => (l.fill ? !l.known : l.g < 0))) {
+      const p = runs[runs.length - 1];
+      if (p && x.s - p.e <= WHO.gap) { p.e = Math.max(p.e, x.e); p.n += x.e - x.s; } else runs.push({ s: x.s, e: x.e, n: x.e - x.s });
+    }
+    for (const x of runs.filter((r) => r.n >= WHO.min)) {
+      const s = Math.max(0, x.s - WHO.pad), e = Math.min(len, x.e + WHO.pad), p = who[who.length - 1];
+      if (p && s <= p.e && e - p.s <= WHO.max) { p.e = Math.max(p.e, e); continue; }
+      for (let a = s; ; a += WHO.hop) { const b = Math.min(e, a + WHO.max); who.push({ s: a, e: b }); if (b >= e) break; }
+    }
+    // 無料枠を使いすぎないよう、合わせた長さに上限を付ける
+    const within = (list, max) => { sum = 0; return list.filter((x) => (sum += x.e - x.s) <= max); };
+    return { again: within(again, AGAIN.total), who: within(who, WHO.total) };
+  };
 
-  root.GeminiASR = { MODEL, PIECE_MAX, leveler, wavUlaw, base64, planBlocks, planPieces, transcribe, checkKey, parse, toTurns, linkSpeakers, merge };
+  root.GeminiASR = { MODEL, PIECE_MAX, leveler, wavUlaw, base64, planBlocks, planPieces, transcribe, checkKey, parse, toTurns, linkSpeakers, merge, planExtra };
 })(typeof self !== 'undefined' ? self : globalThis);
