@@ -8,14 +8,18 @@
 <title>文字おこし</title>
 <script>
   // CPU を複数同時に使うための仕組み（coi-sw.js）を入れ、初回だけ読み込み直す。
-  // この仕組みで読み込めなかった端末では、仕組みを外して使う
+  // この仕組みで読み込めなかった端末では、仕組みを外して使う（通信の失敗で外れていた端末は、元に戻す）
+  const NET_ERR = /fetch|network|load failed|importing a module|読み込めませんでした|connection/i;
+  if (NET_ERR.test(localStorage.getItem('mojiokoshi.noCoi') || '')) localStorage.removeItem('mojiokoshi.noCoi');
+  // 録音や清書の途中では読み込み直さない（録音が途切れるため）
+  const reloadIfFree = () => { if (!window.pageBusy || !window.pageBusy()) location.reload(); };
   if (localStorage.getItem('mojiokoshi.noCoi')) {
     if ('serviceWorker' in navigator) {
       navigator.serviceWorker.getRegistrations().then((rs) => {
         Promise.all(rs.map((r) => r.unregister())).then(() => {
           if (window.crossOriginIsolated && !sessionStorage.getItem('coiOff')) {
             sessionStorage.setItem('coiOff', '1');
-            location.reload();
+            reloadIfFree();
           }
         });
       });
@@ -24,7 +28,7 @@
     navigator.serviceWorker.register('coi-sw.js').then(() => {
       if (!navigator.serviceWorker.controller && !sessionStorage.getItem('coiReloaded')) {
         sessionStorage.setItem('coiReloaded', '1');
-        navigator.serviceWorker.ready.then(() => location.reload());
+        navigator.serviceWorker.ready.then(reloadIfFree);
       }
     }).catch(() => {});
   }
@@ -979,10 +983,17 @@
         eng.kill();
         last = e;
         diag.log(`モデル読み込み失敗 ${cfg.key} ${e.message}`);
+        if (NET_ERR.test(e.message)) break;
       }
     }
     renderLoad();
     throw last || new Error('使えるモデルがありません');
+  };
+  // 通信の失敗か。理由が出ない失敗のときは、部品の置き場所につながるかを確かめる
+  const netFail = async (e) => {
+    if (navigator.onLine === false || NET_ERR.test(e.message)) return true;
+    if (e.message !== '作業場が動きませんでした') return false;
+    try { await fetch('https://cdn.jsdelivr.net/npm/onnxruntime-web@1.22.0/dist/ort.wasm.min.mjs', { method: 'HEAD', cache: 'no-store' }); return false; } catch (x) { return true; }
   };
   const gpuInfo = async () => {
     try {
@@ -1013,12 +1024,13 @@
       try {
         await loadWithFallback(reazon, cands);
       } catch (e) {
-        // 複数 CPU の仕組みが合わない端末では、仕組みを外して読み込み直す
-        if (window.crossOriginIsolated) {
+        if (await netFail(e)) { e.net = true; throw e; }
+        // 複数 CPU の仕組みが合わない端末では、仕組みを外して読み込み直す（録音中などは、終わったあとの清書のときに行う）
+        if (window.crossOriginIsolated && !window.pageBusy()) {
           localStorage.setItem('mojiokoshi.noCoi', fmtDate(Date.now()) + ' ' + e.message);
           localStorage.removeItem(K_BAD);
           toast('この端末に合わせて設定を変え、ページを読み込み直します', 4000);
-          setTimeout(() => location.reload(), 2500);
+          setTimeout(reloadIfFree, 2500);
           throw new Error('reload');
         }
         throw e;
@@ -1134,10 +1146,14 @@
       fin.r = r; fin.cancel = false;
       render();
       let failed = false;
-      try { await finalize(r); }
+      try { await finalize(r); again.n = 0; }
       catch (e) {
         failed = true;
-        if (!/^(cancel|reload)$/.test(e.message)) { diag.log('清書エラー ' + e.message); toast('清書できませんでした：' + e.message, 6000); }
+        if (e.net) {
+          diag.log('清書用のデータを読み込めない（通信） ' + e.message);
+          toast('通信できず、清書用のデータを読み込めませんでした。' + (state === 'recording' ? '録音は続いています。' : '') + 'つながったら自動で清書します', 6000);
+          retryFinal(r);
+        } else if (!/^(cancel|reload)$/.test(e.message)) { diag.log('清書エラー ' + e.message); toast('清書できませんでした：' + e.message, 6000); }
       }
       // 清書を終えた直後に同じ記録の録音が始まっていたら、続けて清書する
       if (failed || !isLiveRec(r)) fin.tasks.shift();
@@ -1146,6 +1162,21 @@
     flushPersist();
     render();
   };
+  // 通信の失敗で清書を始められなかった記録を、つながったとき・画面に戻ったとき・時間をおいて（30秒後から5回まで）もう一度試す
+  const again = { set: new Set(), n: 0, t: 0 };
+  const goAgain = () => {
+    clearTimeout(again.t);
+    const list = [...again.set];
+    again.set.clear();
+    list.forEach((r) => { if (records.includes(r) && (isLiveRec(r) || r.audioLen - r.doneLen > SR)) queueFinal(r); });
+  };
+  const retryFinal = (r) => {
+    again.set.add(r);
+    clearTimeout(again.t);
+    if (again.n < 5) again.t = setTimeout(goAgain, 30000 * 2 ** again.n++);
+  };
+  window.addEventListener('online', () => { again.n = 0; setTimeout(goAgain, 1500); });
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') setTimeout(goAgain, 1500); });
   // 日本語専用の清書：文に分け、候補を4つ残す探し方で1つずつ文字にしてつなぐ
   // utts には、文ごとの時刻（録音の始めからの秒）と文字を入れる（Gemini の聞きもらしを補うときに使う）
   const reazonFinal = async (piece, thr, start, utts) => {
@@ -1457,6 +1488,7 @@ registerProcessor('moji-capture', MojiCapture);`;
   const rec = { r: null, ctx: null, stream: null, src: null, proc: null, drafts: [], partial: '' };
   const pl = { r: null, ctx: null, on: false, pos: 0, from: 0, t0: 0, id: 0, nodes: [], timer: 0, drag: false }; // 聞き直し
   let state = 'idle', wakeLock = null, tick = null, fileBusy = false;
+  window.pageBusy = () => state !== 'idle' || fileBusy || !!gem.r;
   const recBtn = $('recBtn'), stopBtn = $('stopBtn');
   const meterBar = $('meterBar');
   const showLevel = (rms) => { meterBar.style.width = Math.min(100, Math.sqrt(rms) * 260) + '%'; };
@@ -1896,6 +1928,7 @@ registerProcessor('moji-capture', MojiCapture);`;
     clearInterval(tick);
     tick = null;
     if (useGem() && r.audioLen - r.gs.from > SR) queueGemini(r); else delete r.gs;
+    if (again.set.has(r)) goAgain();
     unlockScreen();
     showLevel(0);
     render();
