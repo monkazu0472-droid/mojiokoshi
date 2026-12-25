@@ -13,6 +13,11 @@ const CACHE_NAME = 'reazonspeech-k2-v2';
 const SR = 16000;
 // 清書で「文字なし」（0番）の点数をこれだけ下げ、聞き取りにくい言葉の抜けを減らす。2以上にすると、言っていない言葉が増える
 const BLANK_PENALTY = 1;
+// 登録した言葉（人の名前など）と1文字一致するごとの加点。途中で外れたら取り消す
+const WORD_BONUS = 2;
+// 聞き直す所の決まり（秒）：前の文字の after 秒後から次の文字の before 秒前までに、声が mid 秒以上（文の端では edge 秒以上）ある所。前後に pad 秒ずつ足して聞く。
+// min 文字より短い答え（「はい」「えっ」など）は、物音の聞き違いが多いので使わない
+const GAP = { after: 0.25, before: 0.1, mid: 0.5, edge: 0.3, pad: 0.25, min: 4 };
 const PAD = Math.round(0.9 * SR); // 公式ライブラリと同じく、前後に 0.9 秒の無音を足す
 
 // ---------- ファイルの読み込み（2回目からは端末に保存したものを使う） ----------
@@ -235,6 +240,62 @@ export class RubCleaner {
   }
 }
 
+// ---------- 登録した言葉を選びやすくする ----------
+// 言葉を文字の木にして、候補の終わりが言葉の途中と一致している間だけ加点する（Aho-Corasick）
+class WordTree {
+  constructor(words, tokens, bonus) {
+    const ids = new Map();
+    tokens.forEach((t, i) => { if (t && i) ids.set(t, i); });
+    const node = (sum) => ({ next: new Map(), sum, kept: 0, end: false, fail: null });
+    this.root = node(0);
+    this.root.fail = this.root;
+    this.size = 0;
+    for (const w of words) {
+      const list = [];
+      let s = w.normalize('NFKC').replace(/\s/g, '');
+      while (s) { // モデルの文字の表にある、いちばん長いまとまりから当てる
+        let n = Math.min(8, s.length);
+        while (n && !ids.has(s.slice(0, n))) n--;
+        if (!n) break;
+        list.push(ids.get(s.slice(0, n)));
+        s = s.slice(n);
+      }
+      if (s || list.length < 2) continue; // 表にない文字を含む言葉と、1文字の言葉は使わない
+      let p = this.root;
+      for (const id of list) {
+        if (!p.next.has(id)) p.next.set(id, node(p.sum + bonus));
+        p = p.next.get(id);
+      }
+      p.end = true;
+      this.size++;
+    }
+    const q = [this.root];
+    for (let i = 0; i < q.length; i++) {
+      const p = q[i];
+      for (const [id, c] of p.next) {
+        let f = p.fail;
+        while (f !== this.root && !f.next.has(id)) f = f.fail;
+        c.fail = p !== this.root && f.next.has(id) ? f.next.get(id) : this.root;
+        c.kept = c.end ? c.sum : p.kept; // 言い終えた言葉の分は取り消さない
+        q.push(c);
+      }
+    }
+  }
+  // 状態 p のあとに文字 id が来たときの、次の状態と点数の増減
+  step(p, id) {
+    let n = p;
+    while (n !== this.root && !n.next.has(id)) n = n.fail;
+    const m = n.next.get(id) || this.root;
+    return n === p && m !== this.root ? [m, m.sum - p.sum] : [m, m.sum - (p.sum - p.kept)];
+  }
+  // 状態 p から言葉が続く文字
+  nexts(p) {
+    const out = [...p.next.keys()];
+    for (let n = p; n !== this.root;) { n = n.fail; out.push(...n.next.keys()); }
+    return out;
+  }
+}
+
 // ---------- 認識の本体 ----------
 export class ReazonASR {
   constructor() { this.ready = false; }
@@ -274,8 +335,10 @@ export class ReazonASR {
 
   // 16kHz・モノラルの音声（-1〜1）を文字にする。30秒までが目安
   // beam：候補をいくつ残すか。1 なら貪欲法（速い。下書き用）、2 以上ならビーム探索（遅いが正確。清書用）
-  async transcribe(audio, beam = 1) {
-    if ((beam | 0) > 1) return this.transcribeBeam(audio, beam | 0);
+  // words：優先する言葉（ビーム探索のときだけ使う）
+  // thr：声とみなす音量。渡すと、声があるのに文字が出なかった所をもう一度聞き取る
+  async transcribe(audio, beam = 1, words = [], thr = 0, bonus = WORD_BONUS) {
+    if ((beam | 0) > 1) return this.textOf(await this.beamFilled(audio, beam | 0, this.treeOf(words, bonus), thr));
     const padded = new Float32Array(audio.length + PAD * 2);
     padded.set(audio, PAD);
     const feat = fbank(padded);
@@ -307,6 +370,50 @@ export class ReazonASR {
     return out.map((id) => this.tokens[id] || '').join('').replace(/▁/g, ' ').trim();
   }
 
+  treeOf(words, bonus) {
+    const key = bonus + '\n' + words.join('\n');
+    if (key !== this.treeKey) {
+      const t = words.length ? new WordTree(words, this.tokens, bonus) : null;
+      this.tree = t && t.size ? t : null;
+      this.treeKey = key;
+    }
+    return this.tree;
+  }
+
+  textOf(list) { return list.map((x) => this.tokens[x.id] || '').join('').replace(/▁/g, ' ').trim(); }
+
+  // 清書の本体。RNN-T は、間のあとの短い言葉や小さい声を丸ごと飛ばすことがあるので、
+  // 声が続いているのに文字が出なかった所だけを切り出して、もう一度聞き取り、間に入れる
+  async beamFilled(audio, B, tree, thr) {
+    const out = await this.beamTokens(audio, B, tree);
+    if (!thr) return out;
+    const n = Math.floor(audio.length / 320), on = new Uint8Array(n);
+    for (let i = 0; i < n; i++) { let s = 0; for (let j = i * 320; j < i * 320 + 320; j++) s += audio[j] * audio[j]; on[i] = Math.sqrt(s / 320) > thr ? 1 : 0; }
+    const sec = audio.length / SR, res = [], late = [];
+    const eq = (p, q) => p.length && p.every((x, j) => x.id === q[j].id);
+    // 続きの2文字の組の半分以上が b にあれば、同じ所をもう一度文字にしたとみなす
+    const same = (g, b) => { let c = 0; for (let j = 1; j < g.length; j++) if (b.some((x, k) => k && x.id === g[j].id && b[k - 1].id === g[j - 1].id)) c++; return c >= (g.length - 1) / 2; };
+    for (let i = 0; i <= out.length; i++) {
+      const a = i ? out[i - 1].s + GAP.after : 0, b = i < out.length ? out[i].s - GAP.before : sec;
+      let v = 0;
+      for (let k = Math.max(0, Math.floor(a * 50)); k < Math.min(n, b * 50); k++) v += on[k];
+      if (out.length && v / 50 >= (i && i < out.length ? GAP.mid : GAP.edge)) {
+        const from = Math.max(0, a - GAP.pad), got = await this.beamTokens(audio.slice(Math.round(from * SR), Math.round(Math.min(sec, b + GAP.pad) * SR)), B, tree);
+        got.forEach((x) => { x.s += from; });
+        // 切り出した所の端で、前後の文字と同じ文字がもう一度出ることがあるので外す
+        for (let k = Math.min(3, got.length, i); k > 0; k--) if (eq(got.slice(0, k), out.slice(i - k, i))) { got.splice(0, k); break; }
+        for (let k = Math.min(3, got.length, out.length - i); k > 0; k--) if (eq(got.slice(-k), out.slice(i, i + k))) { got.splice(-k, k); break; }
+        // 文の最後の1〜2文字が、次の言葉の終わりまで遅れて出ていることがある。そのときは、その文字の後ろに入れる
+        const tail = i && i < out.length && out.length - i <= 2 && out[i].s > sec - 1;
+        const ok = this.textOf(got).length >= GAP.min && !same(got, out.slice(Math.max(0, i - got.length - 6), i + (tail ? 2 : 0))) && !same(got, out.slice(i, i + got.length + 6));
+        if (ok) (tail ? late : res).push(...got);
+      }
+      if (i < out.length) res.push(out[i]);
+    }
+    res.push(...late);
+    return res;
+  }
+
   async encode(audio) {
     const padded = new Float32Array(audio.length + PAD * 2);
     padded.set(audio, PAD);
@@ -320,8 +427,8 @@ export class ReazonASR {
     return { data: enc.data, T: lens ? Number(lens.data[0]) : T, C };
   }
 
-  // ビーム探索（1フレームに1文字まで）。候補を B 個残す
-  async transcribeBeam(audio, B = 4) {
+  // ビーム探索（1フレームに1文字まで）。候補を B 個残す。返すのは [{ id：文字の番号, s：その文字が出た時刻（秒） }]
+  async beamTokens(audio, B = 4, tree = null) {
     const { data, T, C } = await this.encode(audio);
     const ctxN = this.contextSize;
     const decCache = new Map();
@@ -338,7 +445,7 @@ export class ReazonASR {
       return list.map((k) => decCache.get(k));
     };
     const ctxKey = (ys) => ys.slice(-ctxN).join(',');
-    let hyps = [{ ys: new Array(ctxN).fill(0), key: '', logp: 0 }];
+    let hyps = [{ ys: new Array(ctxN).fill(0), at: [], key: '', logp: 0, w: tree && tree.root }];
     for (let t = 0; t < T; t++) {
       const n = hyps.length;
       const decs = await decOf(hyps.map((h) => ctxKey(h.ys)));
@@ -366,21 +473,27 @@ export class ReazonASR {
           if (top.length < B) { top.push(k); top.sort((a, b) => row[b] - row[a]); }
           else if (v > row[top[B - 1]]) { top[B - 1] = k; top.sort((a, b) => row[b] - row[a]); }
         }
-        for (const k of top) tuples.push([i, k, h.logp + row[k] - lz]);
+        if (tree) for (const k of tree.nexts(h.w)) if (row[k] > mx - 8 && !top.includes(k)) top.push(k);
+        for (const k of top) {
+          const [w, add] = tree && k ? tree.step(h.w, k) : [h.w, 0];
+          tuples.push([i, k, h.logp + row[k] - lz + add, w]);
+        }
       }
       tuples.sort((a, b) => b[2] - a[2]);
       const cands = new Map();
-      for (const [i, k, lp] of tuples.slice(0, B * 3)) {
+      for (const [i, k, lp, w] of tuples.slice(0, B * 3)) {
         const h = hyps[i], key = k === 0 ? h.key : h.key + ',' + k;
         const old = cands.get(key);
         if (old) { // 同じ文字列になる候補は確率を足し合わせる
           const m = Math.max(old.logp, lp);
           old.logp = m + Math.log(Math.exp(old.logp - m) + Math.exp(lp - m));
-        } else cands.set(key, { ys: k === 0 ? h.ys : h.ys.concat(k), key, logp: lp });
+        } else cands.set(key, { ys: k === 0 ? h.ys : h.ys.concat(k), at: k === 0 ? h.at : h.at.concat(t), key, logp: lp, w });
       }
       hyps = [...cands.values()].sort((a, b) => b.logp - a.logp).slice(0, B);
     }
+    // 言葉の途中で終わった分の加点を取り消してから、いちばんよい候補を選ぶ
+    if (tree) { hyps.forEach((h) => { h.logp -= h.w.sum - h.w.kept; }); hyps.sort((a, b) => b.logp - a.logp); }
     const best = hyps[0];
-    return best.ys.slice(ctxN).map((id) => this.tokens[id] || '').join('').replace(/▁/g, ' ').trim();
+    return best.ys.slice(ctxN).map((id, i) => ({ id, s: Math.max(0, best.at[i] * 0.04 - PAD / SR) }));
   }
 }

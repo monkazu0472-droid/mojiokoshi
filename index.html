@@ -81,7 +81,7 @@
     border: 1px solid var(--line); border-radius: 10px; resize: none; font-family: inherit; background: #fff;
   }
   /* 下書き（話しながら出す仮の文字）。清書ができたら消える */
-  #draft { color: #888; font-size: 16px; line-height: 1.6; max-height: 7.5em; overflow-y: auto; margin-top: 4px; overflow-wrap: anywhere; }
+  #draft { color: #5f6670; font-size: 16px; line-height: 1.6; max-height: 7.5em; overflow-y: auto; margin-top: 4px; overflow-wrap: anywhere; }
   #draft:empty { display: none; }
   .meter { height: 6px; background: #e6e9ee; border-radius: 3px; overflow: hidden; }
   #meterBar { height: 100%; width: 0; background: #27ae60; transition: width .08s linear; }
@@ -97,7 +97,6 @@
   .menu button { display: block; width: 100%; min-height: 54px; margin-bottom: 8px; font-size: 17px; text-align: left; padding: 0 16px;
     border: 1px solid var(--line); background: #fff; border-radius: 10px; color: var(--text); }
   button:disabled { opacity: .45; }
-  .hidden { display: none !important; }
   .warn { background: #fff4e5; border: 1px solid #f0c36d; border-radius: 10px; padding: 10px; font-size: 14px; }
   dialog { border: none; border-radius: 12px; padding: 16px; width: min(94vw, 560px); max-height: 80vh; max-height: calc(100dvh - 32px); overflow-y: auto; }
   dialog::backdrop { background: rgba(0,0,0,.4); }
@@ -126,6 +125,29 @@
     font-size: 14px; opacity: 0; transition: opacity .3s; pointer-events: none; z-index: 100; max-width: 90vw; text-align: center;
   }
   #toast.show { opacity: 1; }
+  .line { display: flex; align-items: center; gap: 8px; }
+  .line > span { flex: 1; min-width: 0; }
+  .line button { flex: 0 0 auto; min-height: 44px; padding: 0 12px; font-size: 14px; border: 1px solid var(--line); background: #fff; border-radius: 8px; color: var(--text); }
+  .notice, .warn { padding: 8px 10px; line-height: 1.5; }
+  #pocketBtn { background: #111; font-size: 17px; }
+  .alert { background: #c0392b; color: #fff; border-radius: 10px; padding: 10px; font-size: 16px; font-weight: 700; }
+  .alert button { color: #c0392b; font-weight: 700; }
+  .foot { display: flex; align-items: center; justify-content: space-between; min-height: 44px; }
+  .foot button { min-height: 40px; padding: 0 12px; font-size: 14px; border: 1px solid var(--line); background: #fff; border-radius: 8px; color: var(--text); }
+  .foot .count { margin-left: auto; }
+  #player input { width: 100%; height: 32px; margin: 4px 0 0; }
+  #player #plTime { text-align: center; font-variant-numeric: tabular-nums; font-size: 13px; }
+  .menu .apart { margin-top: 20px; }
+  /* ポケット用の暗い画面：触れても反応しないよう、画面全体をおおう */
+  #pocket { position: fixed; inset: 0; z-index: 90; background: #000; color: #8a8a8a; display: flex; flex-direction: column; align-items: center; justify-content: space-between;
+    padding: calc(48px + env(safe-area-inset-top)) 20px calc(32px + env(safe-area-inset-bottom)); text-align: center; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  #pocketTime { font-size: 44px; font-variant-numeric: tabular-nums; }
+  #pocketState { font-size: 17px; }
+  #pocket.bad { background: #5c0f0a; color: #fff; }
+  #pocketHold { width: 132px; height: 132px; border-radius: 50%; border: 2px solid #555; background: linear-gradient(to top, #3a5a80 50%, transparent 50%); background-size: 100% 200%; background-position: 0 0; color: inherit; font-size: 15px; line-height: 1.5;
+    display: flex; align-items: center; justify-content: center; }
+  #pocketHold.on { background-position: 0 100%; transition: background-position 1.8s linear; }
+  .hidden { display: none !important; }
 </style>
 </head>
 <body>
@@ -147,8 +169,9 @@
   <div class="rec-buttons">
     <button id="recBtn" type="button">● 録音開始</button>
     <button id="stopBtn" type="button" class="hidden">■ 終了</button>
+    <button id="pocketBtn" type="button" class="hidden">ポケットに<br>入れる</button>
   </div>
-  <label class="check hidden" id="gemRow"><input type="checkbox" id="gemOn"> Gemini で清書する（終了後に録音を Google に送ります）</label>
+  <label class="check hidden" id="gemRow"><input type="checkbox" id="gemOn"> Gemini で清書（終了後に録音を Google に送信）</label>
   <div class="rec-info">
     <span id="status"></span>
     <span id="mode"></span>
@@ -156,13 +179,15 @@
   </div>
   <div class="meter"><div id="meterBar"></div></div>
 
-  <nav class="actions">
+  <nav class="actions" id="actions">
     <button type="button" id="copyBtn">コピー</button>
     <button type="button" id="shareBtn" class="primary">共有</button>
     <button type="button" id="saveBtn">保存</button>
     <button type="button" id="moreBtn">その他</button>
   </nav>
 
+  <div id="stallBox" class="alert line hidden"><span id="stallText"></span><button type="button" id="stallBtn">つなぎ直す</button></div>
+  <div id="lockBox" class="warn hidden">画面が自動で消えると、録音が止まります。iPhone の「設定」→「画面表示と明るさ」→「自動ロック」を「なし」にしてください（低電力モードは切ってください）。</div>
   <div id="loadBox" class="notice hidden">
     <span id="loadText"></span>
     <div class="bar"><div id="loadBar"></div></div>
@@ -171,19 +196,21 @@
   <div id="farBox" class="warn hidden">声とまわりの音の差が小さく、聞き取りにくくなっています。マイクを話す人に近づけてください。</div>
   <div id="rubBox" class="warn hidden">擦れる音が多く入っています。ポケットの中で iPhone が動かないようにすると、聞き取りやすくなります。</div>
   <div id="workBox" class="notice hidden">
-    <span id="workText"></span>
+    <div class="line"><span id="workText"></span><button type="button" id="workCancel">やめる</button></div>
     <div class="bar"><div id="workBar"></div></div>
-    <div class="row"><button type="button" id="workCancel">清書をやめる</button></div>
   </div>
-  <div id="resumeBox" class="warn hidden">
-    <span id="resumeText"></span>
-    <div class="row"><button type="button" id="resumeBtn" class="primary">続きを文字にする</button></div>
+  <div id="resumeBox" class="warn line hidden"><span id="resumeText"></span><button type="button" id="resumeBtn" class="primary">続きを文字にする</button></div>
+  <div id="gapBox" class="warn line hidden"><span id="gapText"></span><button type="button" id="gapClose">閉じる</button></div>
+  <div id="hintBox" class="notice line hidden"><span>Gemini のキーを入れると、話した人を分けて、より正確に文字にできます（無料枠あり。録音を Google に送ります）。</span><button type="button" id="hintOpen">設定</button><button type="button" id="hintClose">閉じる</button></div>
+  <div id="player" class="notice hidden">
+    <div class="line"><button type="button" id="plBack">−10秒</button><button type="button" id="plPlay" class="primary">再生</button><button type="button" id="plFwd">＋10秒</button><span id="plTime"></span><button type="button" id="plClose">閉じる</button></div>
+    <input type="range" id="plSeek" min="0" max="100" step="1" value="0" aria-label="再生する所">
   </div>
 
   <div class="textwrap">
-    <textarea id="text" placeholder="録音を始めると、話しながら灰色の下書きが出ます。終了すると録音全体を清書して、ここに入ります。手で直すこともできます。"></textarea>
+    <textarea id="text" placeholder="録音を始めると、話しながら灰色の下書きが出ます。終了すると清書した文字がここに入ります。手で直せます。"></textarea>
     <div id="draft"></div>
-    <div class="count" id="count">0 文字</div>
+    <div class="foot"><button type="button" id="playBtn" class="hidden">▶ 録音を聞く</button><div class="count" id="count">0 文字</div></div>
   </div>
   <input type="file" id="fileInput" accept="audio/*,video/*,.m4a,.mp3,.wav,.aac,.mp4" class="hidden">
 </main>
@@ -191,14 +218,14 @@
 <dialog id="moreDlg">
   <h2>その他</h2>
   <div class="menu">
-    <button type="button" id="fileBtn">音声ファイルを文字にする</button>
     <button type="button" id="newBtn">新しい記録</button>
-    <button type="button" id="redoBtn" class="hidden">Gemini で文字にし直す</button>
+    <button type="button" id="fileBtn">音声ファイルを文字にする</button>
     <button type="button" id="nameBtn">話した人の名前を変える</button>
+    <button type="button" id="redoBtn">Gemini で文字にし直す</button>
     <button type="button" id="swapBtn">前の文字に切り替える</button>
     <button type="button" id="audioBtn">録音を書き出す（WAV）</button>
-    <button type="button" id="deleteBtn" class="btn-danger">この記録を消す</button>
     <button type="button" id="diagBtn">動作の記録をコピー（不具合の調査用）</button>
+    <button type="button" id="deleteBtn" class="btn-danger apart">この記録を消す</button>
   </div>
   <p class="note">録音と文字は端末の中に保存します。外に送るのは、設定で Gemini を使うようにしたときだけです（録音を Google に送ります）。初回だけモデルを読み込みます（スマホ 約160MB・GPU のある PC 約730MB）。録音は1時間で約115MB 使います（記録を消すと録音も消えます）。</p>
   <div class="row dlg-actions">
@@ -231,6 +258,7 @@
 <dialog id="listDlg">
   <h2>記録一覧</h2>
   <input type="search" id="search" placeholder="言葉で探す">
+  <p id="keepNote" class="note hidden">Safari では、7日間このページを開かないと、録音と文字が消えることがあります。大事な記録は「共有」か「保存」で外に残してください。</p>
   <ul id="list"></ul>
   <div class="row dlg-actions">
     <button type="button" id="listClose">閉じる</button>
@@ -240,11 +268,20 @@
 <dialog id="settings">
   <h2>設定</h2>
 
+  <h3>録音</h3>
+  <label class="check"><input type="checkbox" id="optPocket"> 録音を始めたら、すぐポケット用の暗い画面にする</label>
+  <label class="check"><input type="checkbox" id="optAlarm"> 録音が止まったら音で知らせる</label>
+
   <h3>文字の整え</h3>
   <label class="check"><input type="checkbox" id="optPunct"> 句読点を自動で付ける</label>
   <label class="check"><input type="checkbox" id="optFiller"> つなぎ言葉（えー・あのー など）を消す</label>
   <label class="check"><input type="checkbox" id="optTime"> 区切りごとに録音の経過時間を付ける</label>
   <p class="note">これから清書する文字に使います。すでにある文字は変わりません。</p>
+
+  <label>よく出る名前や言葉（1行に1つ）
+    <textarea id="vocab" rows="4" placeholder="例：山田太郎"></textarea>
+  </label>
+  <p class="note">ここに書いた言葉は、清書のときに選ばれやすくなります。</p>
 
   <h3>Gemini（Google）で清書する</h3>
   <p class="note">話した人を分けて、より正確に文字にします。録音は Google に送られます。無料で使う場合、送った録音と文字は Google の製品の改善に使われ、人が見ることもあります。秘密の会話では、録音画面のチェックを外してください。</p>
@@ -252,9 +289,6 @@
     <input type="password" id="gemKey" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="空なら Gemini を使いません">
   </label>
   <p class="note">キーはこの端末の中だけに保存します。</p>
-  <label>よく出る名前や言葉（1行に1つ）
-    <textarea id="vocab" rows="4" placeholder="例：山田太郎"></textarea>
-  </label>
 
   <h3>表示</h3>
   <label>文字の大きさ
@@ -280,6 +314,11 @@
     <button type="button" id="settingsSave" class="btn-primary">保存</button>
   </div>
 </dialog>
+
+<div id="pocket" class="hidden">
+  <div><div id="pocketTime">00:00</div><div id="pocketState">録音中</div></div>
+  <div id="pocketHold">2秒押すと<br>戻ります</div>
+</div>
 
 <div id="toast"></div>
 
@@ -323,7 +362,7 @@
    'mojiokoshi.apiKey', 'mojiokoshi.model'].forEach((k) => localStorage.removeItem(k));
 
   // ---------- 設定 ----------
-  const DEFAULT_SETTINGS = { model: 'auto', punct: true, filler: true, time: false, fs: '18px', gemini: true, vocab: '' };
+  const DEFAULT_SETTINGS = { model: 'auto', punct: true, filler: true, time: false, fs: '18px', gemini: true, vocab: '', pocket: false, alarm: true };
   let settings = { ...DEFAULT_SETTINGS, ...JSON.parse(localStorage.getItem(K.settings) || '{}') };
   if (!['auto', 'reazon', 'large'].includes(settings.model)) settings.model = 'auto';
   const applyFont = () => document.documentElement.style.setProperty('--fs', settings.fs);
@@ -367,6 +406,7 @@
   const updateCount = () => { $('count').textContent = textEl.value.length + ' 文字'; };
   const scrollToEnd = () => { textEl.scrollTop = textEl.scrollHeight; };
   const showCurrent = () => {
+    if (pl.r && pl.r !== current) closePlayer();
     localStorage.setItem(K.current, current.id);
     textEl.value = current.text;
     titleEl.value = current.title;
@@ -396,19 +436,34 @@
     toast.timer = setTimeout(() => t.classList.remove('show'), ms);
   };
 
+  // 設定の「よく出る名前や言葉」
+  const vocabList = () => settings.vocab.split(/[\n、,]/).map((v) => v.trim()).filter(Boolean);
+
   // ---------- 文字の整え ----------
   const FILLER = /(ええっと|えーっと|えーと|ええと|えっと|えー+|あー+|あのー+|あの〜+|そのー+|うーん+|うー+ん|んー+|まあー+)[、。\s]*/g;
+  // 「じゃあー」「すげえー」「いいえー」「うんー」のように、前の文字とつながって言葉になっている所は消さない
+  const dropFiller = (m, f, i, all) => {
+    const p = all[i - 1] || '', head = !p || /[、。？！\s]/.test(p);
+    const word = /^え+ー+$/.test(f) ? /[いうえけげせぜねへべまめれ]/.test(p)
+      : /^あー/.test(f) ? /[さまゃなやわぁ]/.test(p) || (p === 'は' && /^[、。？！\s]?$/.test(all[i - 2] || ''))
+      : /^んー/.test(f) ? !head
+      : /^うー/.test(f) ? p === 'ふ' : false;
+    return word ? m : '';
+  };
   const FILLER_HEAD = /^(あの|その|まあ|なんか)(\s+|、)/;
   const INTERJ = /(^|[、。？！\s])(?:あっ|ああ+|あ|えっ|おっ|はっ|ふっ|うっ)[っーぁ〜]*(?=[、。？！\s]|$)/g;
   // モデルが無音のときに作りがちな決まり文句
-  const HALLUCINATION = /^(ご視聴ありがとうございました|ご視聴ありがとうございます|チャンネル登録(よろしくお願いします|お願いします)?|高評価|字幕|最後までご視聴|おやすみなさい)[。！!\s]*$/;
-  const cleanText = (s) => {
+  const HALLUCINATION = /^(ご視聴ありがとうございました|ご視聴ありがとうございます|チャンネル登録(よろしくお願いします|お願いします)?|高評価|字幕|最後までご視聴)[。！!\s]*$/;
+  // 問いかけの形で終わる文（「静か」「確か」「とか」「いくつか」などは問いかけではない）
+  const ASK = /(です|ます|ません|でした|ました|でしょう|ましょう|だろう|じゃない|ない|なの|大丈夫|本当|[うくすぬむるたい]の?)か$/;
+  // heard：聞こえた言葉として確かなとき（Gemini の文字）は、決まり文句でも消さない
+  const cleanText = (s, heard) => {
     // 同じ言葉のくり返し（モデルが止まらなくなったとき）を1回にまとめる：4字以上が3回以上、3字以下が5回以上続いたら
     s = (s || '').trim().replace(/(.{4,40}?)\1{2,}/g, '$1').replace(/(.{1,3}?)\1{4,}/g, '$1$1');
     s = s.replace(/\?/g, '？').replace(/!/g, '！');
-    if (HALLUCINATION.test(s)) return '';
+    if (!heard && (HALLUCINATION.test(s) || (useWhisper() && /^おやすみなさい[。！\s]*$/.test(s)))) return '';
     if (settings.filler) {
-      s = s.replace(FILLER_HEAD, '').replace(FILLER, '');
+      s = s.replace(FILLER_HEAD, '').replace(FILLER, dropFiller);
       // 句読点で区切られた「あっ」「ああ」などだけの所を消す（小さい声のとき物音や息から作られやすい）。
       // 「ああいう」「あっという間」のような言葉の一部は消さない
       s = s.replace(INTERJ, '$1')
@@ -418,7 +473,7 @@
     if (settings.punct) {
       s = s.replace(/([^\x00-\x7F])\s+(?=[^\x00-\x7F])/g, '$1、');
       s = s.replace(/、+/g, '、').replace(/^、|、$/g, '');
-      if (s && !/[。？！?!…」』）)]$/.test(s)) s += /(ですか|ますか|でしょうか|ませんか|か)$/.test(s) ? '？' : '。';
+      if (s && !/[。？！?!…」』）)]$/.test(s)) s += ASK.test(s) ? '？' : '。';
     } else {
       s = s.replace(/([^\x00-\x7F])\s+(?=[^\x00-\x7F])/g, '$1');
     }
@@ -752,7 +807,7 @@
     };`;
   // 日本語専用（ReazonSpeech）。中身は reazon-engine.js。beam 1 は下書き（速い）、4 は清書
   const REAZON_WORKER = () => `
-    import { ReazonASR, RubCleaner } from '${new URL('reazon-engine.js?v=20261223c', location.href).href}';
+    import { ReazonASR, RubCleaner } from '${new URL('reazon-engine.js?v=20261225a', location.href).href}';
     let asr = null, rub = null;
     self.onmessage = async (e) => {
       const m = e.data;
@@ -779,7 +834,7 @@
         try { rub = rub || new RubCleaner(); self.postMessage({ type: 'result', id: m.id, out: await rub.voice(m.audio) }); }
         catch (err) { self.postMessage({ type: 'runerror', id: m.id, message: String((err && err.message) || err) }); }
       } else if (m.type === 'run') {
-        try { self.postMessage({ type: 'result', id: m.id, text: await asr.transcribe(m.audio, m.beam || 1) }); }
+        try { self.postMessage({ type: 'result', id: m.id, text: await asr.transcribe(m.audio, m.beam || 1, m.words, m.thr) }); }
         catch (err) { self.postMessage({ type: 'runerror', id: m.id, message: String((err && err.message) || err) }); }
       }
     };`;
@@ -1001,8 +1056,15 @@
   // まだ清書に使っていない録音はメモリにも持つ（端末に保存できなかったときも清書できるように）
   const memChunks = new Map();
   let saveWarned = false;
+  // r.cl：区切りの長さの並び [[長さ, 続く数], …]
+  const addLen = (r, n) => {
+    if (!r.cl) { if (r.audioSeq > 1) return; r.cl = []; } // 前の版の記録は長さがわからないので、付けない
+    const l = r.cl[r.cl.length - 1];
+    if (l && l[0] === n) l[1]++; else r.cl.push([n, 1]);
+  };
   const putChunk = (r, a) => {
     r.audioSeq += 1;
+    addLen(r, a.length);
     r.audioLen += a.length;
     r.duration = r.audioLen / SR;
     touch(r);
@@ -1092,7 +1154,7 @@
       const fr = frameRms(p.audio), s = Math.max(0, fr.findIndex((v) => v > thr)), e = fr.findLastIndex((v) => v > thr) + 1 || fr.length;
       return { audio: trimAround(p.audio, thr, 0.3), gap: p.gap, s: (start + p.at + s * 320) / SR, e: (start + p.at + e * 320) / SR };
     });
-    const texts = await Promise.all(parts.map((p) => reazon.run(p.audio, { beam: 4 }, 1)));
+    const texts = await Promise.all(parts.map((p) => reazon.run(p.audio, { beam: 4, words: vocabList(), thr }, 1)));
     let out = '', gap = 0;
     texts.forEach((t, i) => {
       // モデルが混ぜる不要な記号を消す（「」は残す）
@@ -1185,6 +1247,7 @@
       if (isW && text) utts.push({ s: start / SR, e: (start + cut) / SR, t: text });
       if (utts.length) gPut(r, 'u' + padAt(start), utts).catch(() => {});
       diag.log(`清書 ${(cut / SR).toFixed(1)}秒分 ${((Date.now() - ft) / 1000).toFixed(1)}秒 ${cleanText(text).length}字 増幅${gain.toFixed(0)}倍` + (cl.share >= 0.02 || rubbed >= 0.02 ? ` 擦れ音${Math.round(100 * cl.share)}% 静かにした所${Math.round(100 * rubbed)}%` : ''));
+      if (text && isLiveRec(r)) rec.heardAt = Date.now(); // 下書きを休んでいても、だれかが話しているとわかるように
       appendTo(r, text, `[${fmtDur(start / SR)}] `, cont);
       r.doneLen = start + cut;
       touch(r);
@@ -1221,7 +1284,11 @@
       try { await geminiFinal(r, job); }
       catch (e) {
         diag.log('Gemini の清書を終えられませんでした ' + e.message);
-        if (e.message !== 'cancel') toast(`Gemini で清書できませんでした（${e.message}）。端末の中で作った文字を使います`, 8000);
+        // 通信の失敗・混雑は、つながったときや画面に戻ったときに自動で続ける。それ以外は止める
+        const again = /^(net|busy)$/.test(e.code) && (r.gs && (r.gs.tries || 0) < 3);
+        if (again) setTimeout(() => gemAgain(['wait']), 180000);
+        if (r.gs) r.gs.st = again ? 'wait' : 'stop';
+        if (e.message !== 'cancel') toast(`Gemini で清書できませんでした（${e.message}）。${again ? 'つながったら自動で続けます' : '端末の中で作った文字を使います'}`, 8000);
       }
       gem.tasks.shift();
       gem.r = null;
@@ -1230,6 +1297,21 @@
     flushPersist();
     render();
   };
+  // 途中で止まった Gemini の清書を続ける（1つの記録につき3回まで。済んだ区切りは送り直さない）
+  let gemAgainAt = 0;
+  const gemAgain = (st) => {
+    if (!useGem() || state !== 'idle' || Date.now() - gemAgainAt < 5000) return;
+    gemAgainAt = Date.now();
+    for (const r of records) {
+      if (!r.gs || !st.includes(r.gs.st) || gem.tasks.includes(r) || (r.gs.tries || 0) >= 3) continue;
+      r.gs.tries = (r.gs.tries || 0) + 1;
+      diag.log('Gemini の清書の続きを自動で始める');
+      if (r.audioLen - r.doneLen > SR) queueFinal(r);
+      queueGemini(r);
+    }
+  };
+  window.addEventListener('online', () => setTimeout(() => gemAgain(['wait']), 1500));
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') setTimeout(() => gemAgain(['wait']), 1500); });
   const geminiFinal = async (r, job) => {
     const from = r.gs.from, t0 = Date.now(), key = gemKey();
     const stopIf = () => { if (job.cancel) throw new Error('cancel'); };
@@ -1263,7 +1345,7 @@
     const have = new Map((await gAll(r, 'r')).map((x) => [x.id, x.words]));
     const pieces = GA.planPieces(fr, n), blocks = n > GA.PIECE_MAX * SR ? GA.planBlocks(n) : [];
     const total = [...pieces, ...blocks].reduce((t, [s, e]) => t + e - s, 0);
-    const vocab = settings.vocab.split(/[\n、,]/).map((v) => v.trim()).filter(Boolean);
+    const vocab = vocabList();
     const got = { p: [], b: [] };
     let done = 0, row = 0, stop = null, last = null;
     const run = async (kind, list) => {
@@ -1318,6 +1400,7 @@
     r.doneLen = Math.max(r.doneLen, r.audioLen);
     const failed = got.p.filter((x) => !x.words).length;
     if (!failed && got.b.every((x) => x.words)) delete r.gs;
+    else r.gs.st = 'part'; // できた文字を手で直しているかもしれないので、自動では続けない
     if (r === rec.r) renderDraft();
     diag.log(`Gemini おわり ${((Date.now() - t0) / 1000).toFixed(0)}秒 ${out.text.length}字 話した人${out.names.length || 1}人 補い${out.fills}か所 失敗${failed}か所`);
     toast(failed ? `Gemini で文字にできなかった所が ${failed} か所あり、端末の中の文字〔 〕で補いました` : 'Gemini で清書しました', failed ? 7000 : 3000);
@@ -1340,7 +1423,7 @@
       else p.parts.push({ fill: x.fill, t });
     }
     const text = rows.map((p) => {
-      const t = p.parts.map((q) => { const c = cleanText(q.t); return c && q.fill ? `〔${c}〕` : c; }).join('');
+      const t = p.parts.map((q) => { const c = cleanText(q.t, !q.fill); return c && q.fill ? `〔${c}〕` : c; }).join('');
       if (!t) return '';
       const name = !multi || p.g === -2 ? '' : (p.g < 0 ? '不明' : names[who.indexOf(p.g)]) + '：';
       return (settings.time ? `[${fmtDur(p.s)}] ` : '') + name + t;
@@ -1372,6 +1455,7 @@
 }
 registerProcessor('moji-capture', MojiCapture);`;
   const rec = { r: null, ctx: null, stream: null, src: null, proc: null, drafts: [], partial: '' };
+  const pl = { r: null, ctx: null, on: false, pos: 0, from: 0, t0: 0, id: 0, nodes: [], timer: 0, drag: false }; // 聞き直し
   let state = 'idle', wakeLock = null, tick = null, fileBusy = false;
   const recBtn = $('recBtn'), stopBtn = $('stopBtn');
   const meterBar = $('meterBar');
@@ -1441,11 +1525,11 @@ registerProcessor('moji-capture', MojiCapture);`;
   const finalBack = () => (rec.r ? (rec.r.audioLen - rec.r.doneLen) / SR : 0);
   // 下書きと清書を同じモデルで処理する端末（iPhone など）では、清書が60秒以上遅れたら下書きを休み、30秒以内に追いついたら再開する
   const updateHold = () => {
-    const back = finalBack(), h = !useWhisper() && (rec.hold ? back > 30 : back > 60);
+    const back = finalBack(), h = rec.pocket || (!useWhisper() && (rec.hold ? back > 30 : back > 60));
     if (h === rec.hold) return;
     rec.hold = h;
     if (h) { diag.inc('下書きを休んだ回数'); diag.inc('下書きを省いた件数', reazon.drop(0)); rec.partial = ''; }
-    diag.log(h ? '下書きを休む（清書を優先）' : '下書きを再開');
+    diag.log(h ? (rec.pocket ? '下書きを休む（ポケット用の画面）' : '下書きを休む（清書を優先）') : '下書きを再開');
     renderDraft();
   };
   // 声が小さい状態（-45dB より小さく、静かな所よりは4倍以上大きい音がある）が10秒続いたら知らせる
@@ -1501,11 +1585,16 @@ registerProcessor('moji-capture', MojiCapture);`;
   const onPcm = (input) => {
     if (state !== 'recording') return;
     const now = performance.now();
+    const at = Date.now();
     rec.rx += input.length;
+    rec.rxSec += input.length / rec.rate;
+    if (at - rec.rxAt > 2000) rec.gapPos = rec.base + rec.pos;
+    rec.rxAt = at;
     if (now - rec.lastRx > 300 + 1000 * input.length / rec.rate) diag.inc('音の受け取りが0.3秒以上遅れた回数');
     rec.lastRx = now;
     const raw = resample(input, rec.rate);
-    for (let i = 0; i < raw.length; i++) if (raw[i] === 0) rec.grain.z++;
+    for (let i = 0; i < raw.length; i++) { if (raw[i] === 0) { rec.grain.z++; rec.zero++; } else { if (rec.zero > SR && !rec.stall && at - rec.capAt > 5000) rec.zeroOk = true; rec.zero = 0; } }
+    if (rec.zero < raw.length) rec.soundAt = at;
     rec.grain.n += raw.length;
     // 直近15秒の 20ms ごとの音量（低い音を切った後、増幅する前）から、増幅の倍率と声の基準を決める
     const cut = rec.cutLow(raw), low = rec.onlyLow(raw);
@@ -1540,9 +1629,9 @@ registerProcessor('moji-capture', MojiCapture);`;
 
   // 音声の準備が終わらないまま待ち続けないよう、5秒で区切る
   const resumeOrFail = async (ctx) => {
-    if (ctx.state !== 'suspended') return;
+    if (ctx.state === 'running') return;
     await Promise.race([ctx.resume(), sleep(5000)]);
-    if (ctx.state === 'suspended') throw new Error('音声の準備ができませんでした');
+    if (ctx.state !== 'running') throw new Error('音声の準備ができませんでした');
   };
   const startCapture = async (ctx) => {
     const stream = await navigator.mediaDevices.getUserMedia({
@@ -1574,30 +1663,169 @@ registerProcessor('moji-capture', MojiCapture);`;
         proc.onaudioprocess = (ev) => onPcm(new Float32Array(ev.inputBuffer.getChannelData(0)));
         how = 'ScriptProcessor';
       }
-      Object.assign(rec, { ctx, stream, src, proc, rate: ctx.sampleRate });
+      const cap = { ctx, stream, src, proc, rate: ctx.sampleRate };
       src.connect(proc);
       proc.connect(ctx.destination);
       let set = {};
       try { set = stream.getAudioTracks()[0].getSettings(); } catch (e) {}
       const onOff = (v) => (v == null ? '不明' : v ? '入' : '切');
       diag.log(`録音開始 受け取り方=${how} ${ctx.sampleRate}Hz マイク=${set.sampleRate || '不明'}Hz こだま消し=${onOff(set.echoCancellation)} 雑音消し=${onOff(set.noiseSuppression)} 音量合わせ=${onOff(set.autoGainControl)}`);
+      return cap;
     } catch (e) {
       stream.getTracks().forEach((t) => t.stop());
+      try { ctx.close(); } catch (_) {}
       throw e;
     }
   };
+  // マイクと音声処理を手放す
+  const release = (c) => {
+    if (c.proc) {
+      c.proc.onaudioprocess = null;
+      if (c.proc.port) c.proc.port.onmessage = null;
+      try { c.proc.disconnect(); c.src.disconnect(); } catch (e) {}
+    }
+    if (c.stream) c.stream.getTracks().forEach((t) => t.stop());
+    try { if (c.ctx) c.ctx.close().catch(() => {}); } catch (e) {}
+  };
+  // 録音に使うマイクを rec に入れ、途中で切れたことに気づけるようにする
+  const useCapture = (c) => {
+    Object.assign(rec, c);
+    rec.capAt = Date.now();
+    const t = c.stream.getAudioTracks()[0], note = (what) => { if (state === 'recording' && rec.ctx === c.ctx) { diag.log(what); watch(); } };
+    ['ended', 'mute', 'unmute'].forEach((ev) => t.addEventListener(ev, () => note('マイクの知らせ ' + ev)));
+    c.ctx.addEventListener('statechange', () => note('音声処理の状態 ' + c.ctx.state));
+  };
 
+  // ---------- 録音の見張り ----------
+  // 電話・ほかのアプリ・画面の消灯などで音が来なくなったら、画面と音で知らせ、録音を自動でつなぎ直す。
+  // 音が来なかった時間は、かかった時間と受け取った音の長さの差から求める（遅れて届いただけのときは数えない）
+  const alarmUrl = (() => {
+    const n = 4800, b = new Uint8Array(44 + n).fill(128), d = new DataView(b.buffer), w = (o, s) => [...s].forEach((c, i) => { b[o + i] = c.charCodeAt(0); });
+    w(0, 'RIFF'); d.setUint32(4, 36 + n, true); w(8, 'WAVEfmt '); d.setUint32(16, 16, true); d.setUint16(20, 1, true); d.setUint16(22, 1, true);
+    d.setUint32(24, 8000, true); d.setUint32(28, 8000, true); d.setUint16(32, 1, true); d.setUint16(34, 8, true); w(36, 'data'); d.setUint32(40, n, true);
+    for (let i = 0; i < n; i++) if (i < 1600 || i >= 3200) b[44 + i] = 128 + 90 * Math.sin(2 * Math.PI * 880 * i / 8000);
+    return URL.createObjectURL(new Blob([b], { type: 'audio/wav' }));
+  })();
+  const alarm = () => {
+    if (!settings.alarm) return;
+    try { new Audio(alarmUrl).play().catch(() => diag.log('知らせの音を鳴らせなかった')); } catch (e) {}
+    if (navigator.vibrate) navigator.vibrate([300, 200, 300]);
+  };
+  const lostSec = () => (Date.now() - rec.startAt) / 1000 - rec.rxSec;
+  const addGap = (r, pos, sec) => {
+    if (sec < 2) return;
+    (r.gaps ||= []).push([Math.round(pos / SR), Math.round(sec)]);
+    r.gapSeen = false;
+    touch(r);
+    diag.log(`録音が止まっていた ${fmtDur(pos / SR)} の所で約${Math.round(sec)}秒`);
+  };
+  // 静かな所を完全な0にするマイクもあるので、0が続いた後に自然に戻ったことがあれば、0は止まった印とみなさない（zeroOk）
+  const lenText = (s) => (s < 60 ? `${s}秒` : `${Math.round(s / 60)}分`);
+  const stallWhy = () => {
+    const t = rec.stream && rec.stream.getAudioTracks()[0], now = Date.now();
+    if (!t || t.readyState === 'ended') return 'マイクが切れた';
+    if (t.muted) return 'マイクを使えない（電話・ほかのアプリなど）';
+    if (now - rec.rxAt > 2500) return `音が来ない（${rec.ctx ? rec.ctx.state : 'なし'}）`;
+    if (rec.zero > 12 * SR && !rec.zeroOk) return '無音だけが来る';
+    return '';
+  };
+  const endStall = () => {
+    const s = rec.stall;
+    rec.stall = null;
+    addGap(rec.r, s.at, (rec.soundAt > s.from ? Math.max(1, (Date.now() - s.from) / 1000 - 1) : (Date.now() - s.from) / 1000));
+    rec.lost = lostSec();
+    rec.gapPos = 0;
+  };
+  // マイクをもう一度つなぐ
+  const reconnect = async (n) => {
+    const r = rec.r, ctx0 = rec.ctx, t = rec.stream && rec.stream.getAudioTracks()[0];
+    if (n === 1 && ctx0 && ctx0.state !== 'running' && t && t.readyState === 'live') {
+      await Promise.race([ctx0.resume(), sleep(1500)]);
+      if (ctx0.state === 'running') return;
+    }
+    release(rec);
+    Object.assign(rec, { proc: null, src: null, stream: null, ctx: null });
+    const AC = window.AudioContext || window.webkitAudioContext, id = ++rec.capId;
+    let ctx;
+    try { ctx = new AC({ sampleRate: SR }); } catch (e) { ctx = new AC(); }
+    const p = startCapture(ctx);
+    // 待ちきれずに次を試した後でつながったものは、使わずに手放す
+    p.then((c) => { if (id !== rec.capId || state !== 'recording' || rec.r !== r) release(c); else { useCapture(c); rec.rxAt = Date.now(); rec.zero = 0; } }, () => {});
+    await Promise.race([p, sleep(12000).then(() => { rec.capId++; throw new Error('時間切れ'); })]);
+  };
+  const watch = async () => {
+    if (state !== 'recording' || rec.fixing) return;
+    const now = Date.now(), why = stallWhy();
+    if (!why) {
+      rec.whyAt = 0;
+      if (rec.stall) {
+        endStall();
+        alarm();
+        toast('録音を再開しました。止まっていた間の声は入っていません', 6000);
+        render();
+      } else {
+        // 画面が消えていた間など、止まっていたことに後から気づく場合
+        const d = lostSec() - rec.lost;
+        if (d < 2) { rec.lost += d * 0.05; rec.lostAt = 0; }
+        else if (!rec.lostAt) rec.lostAt = now;
+        else if (now - rec.lostAt > 2000) {
+          addGap(rec.r, rec.gapPos || rec.base + rec.pos, d);
+          rec.lost = lostSec(); rec.lostAt = 0; rec.gapPos = 0;
+          alarm();
+          toast(`録音が約${lenText(Math.round(d))}止まっていました。録音中は画面を消さないでください`, 8000);
+          render();
+        }
+      }
+      if (noLock && now - lockTry > 10000) lockScreen();
+      return;
+    }
+    rec.whyAt ||= now;
+    if (!rec.stall) {
+      if (now - rec.whyAt < 900) return;
+      rec.stall = { from: Math.min(rec.soundAt, rec.rxAt), at: rec.base + rec.pos, why, n: 0, next: 0 };
+      diag.log('録音が止まった ' + why);
+      diag.inc('録音が止まった回数');
+      alarm();
+      render();
+    }
+    if (document.visibilityState !== 'visible' || now < rec.stall.next) return;
+    const s = rec.stall;
+    s.n++;
+    s.next = now + Math.min(15000, 1500 * 2 ** Math.min(s.n, 4));
+    rec.fixing = true;
+    try { await reconnect(s.n); diag.log(`つなぎ直した（${s.n}回目）`); }
+    catch (e) { diag.log(`つなぎ直せなかった（${s.n}回目） ${e.name || ''} ${e.message}`); }
+    rec.fixing = false;
+    render();
+  };
+  $('stallBtn').onclick = () => { if (rec.stall) { rec.stall.next = 0; rec.stall.n = Math.max(1, rec.stall.n); watch(); } };
+
+  let noLock = false, lockTry = 0;
   const lockScreen = async () => {
-    try { if ('wakeLock' in navigator && (state === 'recording' || gem.r) && (!wakeLock || wakeLock.released)) wakeLock = await navigator.wakeLock.request('screen'); } catch (e) {}
+    const want = state === 'recording' || gem.r;
+    lockTry = Date.now();
+    try {
+      if (want && (!wakeLock || wakeLock.released)) {
+        if (!navigator.wakeLock) throw new Error('対応していない');
+        const w = wakeLock = await navigator.wakeLock.request('screen');
+        w.addEventListener('release', () => { if (w === wakeLock && state === 'recording' && document.visibilityState === 'visible') setTimeout(lockScreen, 1000); });
+      }
+      noLock = false;
+    } catch (e) {
+      if (document.visibilityState === 'visible') { if (!noLock) diag.log('画面を消さない機能を使えない ' + e.message); noLock = true; }
+    }
+    render();
     unlockScreen();
   };
   const unlockScreen = () => {
     if (state === 'recording' || gem.r || !wakeLock) return;
-    try { wakeLock.release(); } catch (e) {}
+    const w = wakeLock;
     wakeLock = null;
+    try { w.release().catch(() => {}); } catch (e) {}
   };
   recBtn.onclick = async () => {
     if (state !== 'idle' || fileBusy) return;
+    closePlayer();
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return toast('このブラウザではマイクを使えません', 4000);
     // Gemini で清書中の記録には録音を足さず、新しい記録にする
     if (gem.tasks.includes(current)) { current = newRecord(); showCurrent(); }
@@ -1613,11 +1841,14 @@ registerProcessor('moji-capture', MojiCapture);`;
     Object.assign(rec, {
       r, base: r.audioLen, pos: 0, gain: 0, frames: [], minFrames: [], lowFrames: [], minLow: [], cutLow: lowCut(), onlyLow: lowOnly(), grain: { n: 0, z: 0 }, rub: false, rubN: 0, rubSec: 0, far: false, farN: 0, farSec: 0, heardAt: 0, hold: false, low: false, lowN: 0, thr: 0.004, thrAt: 0, save: { parts: [], len: 0 },
       utt: newUtt(r.audioLen), partial: '', partialAt: 0, rx: 0, lastRx: performance.now(), t0: performance.now(),
+      rxSec: 0, rxAt: Date.now(), soundAt: Date.now(), startAt: Date.now(), zero: 0, stall: null, whyAt: 0, zeroOk: false, capAt: Date.now(), lost: 0, lostAt: 0, gapPos: 0, fixing: false, capId: (rec.capId || 0) + 1, pocket: false,
     });
     try {
-      await startCapture(ctx);
+      const c = await startCapture(ctx);
+      Object.assign(rec, { startAt: Date.now(), rxAt: Date.now(), soundAt: Date.now(), t0: performance.now(), rx: 0, rxSec: 0 });
+      state = 'recording';
+      useCapture(c);
     } catch (e) {
-      try { ctx.close(); } catch (_) {}
       state = 'idle';
       render();
       diag.log('録音を始められませんでした ' + (e.name || '') + ' ' + e.message);
@@ -1628,9 +1859,10 @@ registerProcessor('moji-capture', MojiCapture);`;
     if (!r.gs) r.gs = { from: r.doneLen, head: r.text, st: 'rec' };
     touch(r);
     flushPersist();
-    state = 'recording';
     lockScreen();
-    tick = setInterval(render, 500);
+    keepStorage();
+    tick = setInterval(() => { watch(); render(); }, 500);
+    if (settings.pocket) setPocket(true);
     render();
     renderDraft();
     // モデルの読み込みは録音と並行して行う（読み込みの間も録音は保存され、あとで文字になる）
@@ -1643,19 +1875,17 @@ registerProcessor('moji-capture', MojiCapture);`;
     const r = rec.r;
     // 話の途中のまとまりも下書きにする
     if (rec.utt && rec.utt.voice) endUtt(false);
-    if (rec.proc) {
-      rec.proc.onaudioprocess = null;
-      if (rec.proc.port) rec.proc.port.onmessage = null;
-      try { rec.proc.disconnect(); rec.src.disconnect(); } catch (e) {}
-    }
-    if (rec.stream) rec.stream.getTracks().forEach((t) => t.stop());
-    try { rec.ctx.close(); } catch (e) {}
+    setPocket(false);
+    const cut = rec.stall;
+    if (cut) endStall();
+    release(rec);
     const el = (performance.now() - rec.t0) / 1000;
     if (el > 1) diag.log(`録音停止 ${el.toFixed(0)}秒 音の受け取り${(100 * rec.rx / (el * rec.rate)).toFixed(1)}%`);
     if (rec.frames.length >= 25) {
       diag.log(`入ってきた音（最後の15秒） ${levelText(rec.frames)} 増幅 ${Math.round(rec.gain || 1)}倍`);
     }
-    if (rec.rubSec >= 20 && rec.rubSec > el * 0.2) toast('擦れる音が多く入っていました。' + RUB_TIP, 8000);
+    if (cut) toast('録音が止まったまま終わりました。止まっていた間の声は入っていません', 8000);
+    else if (rec.rubSec >= 20 && rec.rubSec > el * 0.2) toast('擦れる音が多く入っていました。' + RUB_TIP, 8000);
     else if (rec.farSec >= 20 && rec.farSec > el * 0.2) toast('声とまわりの音の差が小さい所が多くありました。次はマイクを話す人に近づけると、聞き取りやすくなります。', 8000);
     Object.assign(rec, { proc: null, src: null, stream: null, ctx: null });
     // 残りの録音を保存してから録音を終える（清書が最後まで読めるように、この順番にする）
@@ -1677,11 +1907,38 @@ registerProcessor('moji-capture', MojiCapture);`;
     if (document.visibilityState === 'hidden') diag.log('録音中に画面が隠れた');
     else {
       diag.log('録音中に画面に戻った');
-      if (rec.ctx && rec.ctx.state === 'suspended') rec.ctx.resume().catch(() => {});
+      if (rec.ctx && rec.ctx.state !== 'running') rec.ctx.resume().catch(() => {});
       lockScreen();
+      watch();
     }
   });
   window.addEventListener('beforeunload', (e) => { if (state === 'recording' || fin.running || gem.r) { e.preventDefault(); e.returnValue = ''; } });
+
+  // ---------- ポケット用の暗い画面 ----------
+  // 触れても反応しないように画面をおおい、電池を使う下書きを休む（清書は続ける）。下の丸を約2秒押すと戻る
+  const setPocket = (on) => {
+    rec.pocket = on && state === 'recording';
+    $('pocket').classList.toggle('hidden', !rec.pocket);
+    if (rec.pocket && document.activeElement) document.activeElement.blur();
+    if (state === 'recording') { updateHold(); render(); }
+  };
+  $('pocketBtn').onclick = () => setPocket(true);
+  {
+    const hold = $('pocketHold');
+    let t = 0;
+    const off = () => { clearTimeout(t); t = 0; hold.classList.remove('on'); };
+    hold.addEventListener('pointerdown', (e) => { e.preventDefault(); off(); hold.classList.add('on'); t = setTimeout(() => { off(); setPocket(false); }, 1800); });
+    ['pointerup', 'pointercancel', 'pointerleave'].forEach((ev) => hold.addEventListener(ev, off));
+    $('pocket').addEventListener('contextmenu', (e) => e.preventDefault());
+    $('pocket').addEventListener('touchstart', (e) => e.preventDefault(), { passive: false });
+  }
+  // 端末の空きが減ったときに、録音と文字を消されにくくする
+  let keepAsked = false;
+  const keepStorage = () => {
+    if (keepAsked || !navigator.storage || !navigator.storage.persist) return;
+    keepAsked = true;
+    navigator.storage.persist().then((ok) => diag.log('保存を消されにくくする設定 ' + (ok ? 'できた' : 'できなかった')), () => {});
+  };
 
   // ---------- 画面の状態 ----------
   const workBox = $('workBox'), resumeBox = $('resumeBox');
@@ -1694,12 +1951,23 @@ registerProcessor('moji-capture', MojiCapture);`;
     $('rubBox').classList.toggle('hidden', !(recording && rec.rub));
     recBtn.classList.toggle('hidden', recording);
     stopBtn.classList.toggle('hidden', !recording);
+    $('pocketBtn').classList.toggle('hidden', !recording);
+    $('actions').classList.toggle('hidden', recording);
+    const stalled = recording && !!rec.stall;
+    $('stallBox').classList.toggle('hidden', !stalled);
+    $('lockBox').classList.toggle('hidden', !(recording && noLock && !stalled));
+    if (stalled) $('stallText').textContent = `録音が止まっています（${rec.stall.why}）。自動でつなぎ直しています…`;
+    if (rec.pocket) {
+      $('pocket').classList.toggle('bad', stalled);
+      $('pocketTime').textContent = fmtDur((rec.base + rec.pos) / SR);
+      $('pocketState').textContent = stalled ? '録音が止まっています。つなぎ直しています…' : noLock ? '録音中（画面が自動で消えると止まります）' : '録音中';
+    }
     recBtn.disabled = state === 'starting' || fileBusy;
     $('gemRow').classList.toggle('hidden', !GA || !gemKey());
     $('gemOn').checked = settings.gemini;
-    $('redoBtn').classList.toggle('hidden', !GA || !gemKey());
     const fr = fin.r, gr = gem.r;
     if (state === 'starting') statusEl.textContent = 'マイクを準備しています…';
+    else if (stalled) statusEl.textContent = '録音が止まっています';
     else if (recording) {
       const back = (rec.r.audioLen - rec.r.doneLen) / SR;
       statusEl.innerHTML = '<span class="dot"></span>録音中' + (rec.hold ? `（清書を優先しています・遅れ ${fmtDur(back)}）` : back > 60 ? `（清書は ${fmtDur(back)} 分 遅れ）` : '');
@@ -1709,29 +1977,34 @@ registerProcessor('moji-capture', MojiCapture);`;
     $('timer').textContent = fmtDur(recording && rec.r === current ? (rec.base + rec.pos) / SR : current.audioLen / SR || current.duration || 0);
     // 清書の進み具合（録音を終えた後）
     const of = gr && gr !== current ? `（${gr.title}）` : '';
-    $('workCancel').textContent = gr && gem.phase === 'wait' ? '待たずに仕上げる' : '清書をやめる';
+    $('workCancel').textContent = gr && gem.phase === 'wait' ? '待たずに仕上げる' : 'やめる';
     if (gr) {
       workBox.classList.remove('hidden');
       const left = Math.max(0, gr.audioLen - gr.doneLen) / SR;
-      $('workText').textContent = gem.phase === 'wait' ? `Gemini の清書ができました${of}。聞きもらしを補うため、端末の中の清書を待っています… 残り ${fmtDur(left)} 分の録音`
-        : gem.phase === 'read' ? `録音を読んでいます${of}…` : `Gemini で清書しています${of}… ${Math.round(gem.p * 100)}%　画面を開いたままお待ちください。`;
+      $('workText').textContent = gem.phase === 'wait' ? `聞きもらしを確かめています${of}… 残り ${fmtDur(left)}`
+        : gem.phase === 'read' ? `録音を読んでいます${of}…` : `Gemini で清書しています${of}… ${Math.round(gem.p * 100)}%（画面を開いたままに）`;
       $('workBar').style.width = Math.round((gem.phase === 'wait' ? (gr.audioLen ? gr.doneLen / gr.audioLen : 0) : gem.p) * 100) + '%';
     } else if (fr && !(recording && rec.r === fr)) {
       workBox.classList.remove('hidden');
       const left = Math.max(0, fr.audioLen - fr.doneLen) / SR;
-      $('workText').textContent = `清書しています${fr === current ? '' : `（${fr.title}）`}… 残り ${fmtDur(left)} 分の録音`;
+      $('workText').textContent = `清書しています${fr === current ? '' : `（${fr.title}）`}… 残り ${fmtDur(left)}`;
       $('workBar').style.width = (fr.audioLen ? Math.round(fr.doneLen / fr.audioLen * 100) : 0) + '%';
     } else workBox.classList.add('hidden');
     // まだ文字になっていない録音がある（途中で止めた・ページが落ちた）
     const left = current.audioLen - current.doneLen;
-    const gemLeft = useGem() && current.gs && current.gs.st === 'run';
+    const gemLeft = useGem() && current.gs && !recording;
     const showResume = !recording && !fin.tasks.includes(current) && !gem.tasks.includes(current) && (left > SR || gemLeft);
     resumeBox.classList.toggle('hidden', !showResume);
-    if (showResume) $('resumeText').textContent = left <= SR ? 'Gemini での清書が、まだ終わっていません。' : `録音のうち ${fmtDur(left / SR)} 分が、まだ文字になっていません。`;
+    if (showResume) $('resumeText').textContent = left <= SR ? 'Gemini での清書が、まだ終わっていません。' : `録音のうち ${fmtDur(left / SR)} が、まだ文字になっていません。`;
+    const busy = recording || state === 'starting' || fr || gr || fileBusy, gaps = current.gaps || [];
+    $('gapBox').classList.toggle('hidden', recording || !gaps.length || !!current.gapSeen);
+    if (gaps.length) $('gapText').textContent = '録音が止まっていた所があります：' + gaps.slice(0, 4).map(([s, n]) => `${fmtDur(s)} で約${lenText(n)}`).join('、') + (gaps.length > 4 ? ` ほか${gaps.length - 4}か所` : '');
+    $('hintBox').classList.toggle('hidden', !(GA && !gemKey() && !settings.noHint && !busy && !showResume && current.text && current.audioLen));
+    $('playBtn').classList.toggle('hidden', recording || state === 'starting' || !(current.audioLen > SR) || !!pl.r);
   };
   $('workCancel').onclick = () => {
     if (gem.r && gem.phase === 'wait') { gem.job.skip = true; return; }
-    if (gem.r) gem.job.cancel = true;
+    if (gem.r) { gem.job.cancel = true; if (gem.r.gs) gem.r.gs.st = 'stop'; }
     fin.cancel = true;  $('workText').textContent = 'いま処理中の区切りが終わったら止めます…';
   };
   $('resumeBtn').onclick = () => {
@@ -1745,8 +2018,14 @@ registerProcessor('moji-capture', MojiCapture);`;
     render();
   };
 
+  $('gapClose').onclick = () => { current.gapSeen = true; touch(current); render(); };
+  $('hintOpen').onclick = () => { $('settingsBtn').onclick(); $('gemKey').scrollIntoView({ block: 'center' }); };
+  $('hintClose').onclick = () => { settings.noHint = true; localStorage.setItem(K.settings, JSON.stringify(settings)); render(); };
+  // 録音中に別の記録へ移るときは、録音が終わることを確かめる
+  const okToStop = () => state !== 'recording' || confirm('録音中です。録音を終えて進みますか。');
+
   // ---------- 音声ファイル ----------
-  $('fileBtn').onclick = () => { $('moreDlg').close(); $('fileInput').click(); };
+  $('fileBtn').onclick = () => { $('moreDlg').close(); if (okToStop()) $('fileInput').click(); };
   $('fileInput').onchange = async (e) => {
     const file = e.target.files[0];
     e.target.value = '';
@@ -1926,6 +2205,129 @@ registerProcessor('moji-capture', MojiCapture);`;
   $('exportCancel').onclick = closeExport;
   $('exportDlg').addEventListener('cancel', (e) => { e.preventDefault(); closeExport(); });
 
+  // ---------- 録音を聞き直す ----------
+  // 保存した録音を5秒ずつ読み、低い音を切って音量をそろえながら鳴らす。文字にカーソルを置いてから押すと、その言葉の所から始まる
+  const avgLen = (r) => r.audioLen / Math.max(1, r.audioSeq);
+  // 位置 pos（サンプル）を含む区切りの番号と、その区切りの始まり
+  const chunkAt = (r, pos) => {
+    if (r.cl && r.cl.reduce((t, c) => t + c[1], 0) === r.audioSeq) {
+      let s = 0, k = 1;
+      for (const [n, c] of r.cl) { const i = Math.floor((pos - s) / n); if (i < c) return [k + i, s + i * n]; s += n * c; k += c; }
+      return [r.audioSeq, r.audioLen - r.cl[r.cl.length - 1][0]];
+    }
+    const i = Math.min(r.audioSeq - 1, Math.floor(pos / avgLen(r)));
+    return [i + 1, Math.round(i * avgLen(r))];
+  };
+  const setSession = (t) => { try { if (navigator.audioSession) navigator.audioSession.type = t; } catch (e) {} };
+  const plPos = () => (pl.on && pl.ctx ? Math.max(pl.from, Math.min(pl.r.audioLen, pl.from + (pl.ctx.currentTime - pl.t0) * SR)) : pl.pos);
+  const renderPlayer = () => {
+    if (!pl.r) return;
+    const p = plPos();
+    $('plPlay').textContent = pl.on ? '止める' : '再生';
+    $('plTime').textContent = `${fmtDur(p / SR)} / ${fmtDur(pl.r.audioLen / SR)}`;
+    if (!pl.drag) { $('plSeek').max = Math.round(pl.r.audioLen / SR); $('plSeek').value = Math.round(p / SR); }
+  };
+  const plStop = () => {
+    pl.pos = plPos();
+    pl.on = false; pl.id++;
+    pl.nodes.forEach((n) => { try { n.stop(); } catch (e) {} });
+    pl.nodes = [];
+    clearInterval(pl.timer);
+    renderPlayer();
+  };
+  const plPlay = async (pos) => {
+    if (pl.on) plStop();
+    const r = pl.r, id = ++pl.id;
+    if (!r) return;
+    if (pos >= r.audioLen - SR / 5) pos = 0;
+    setSession('playback'); // iPhone の消音スイッチが入っていても聞こえるようにする
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!pl.ctx || pl.ctx.state === 'closed') pl.ctx = new AC();
+    if (pl.ctx.state !== 'running') pl.ctx.resume().catch(() => {});
+    let [seq, at] = chunkAt(r, pos), next = 0, g = 0, busy = false, end = false;
+    const cut = lowCut();
+    const fill = async () => {
+      if (busy || id !== pl.id) return;
+      busy = true;
+      while (id === pl.id && !end && (!next || next - pl.ctx.currentTime < 8)) {
+        if (seq > r.audioSeq) { end = true; break; }
+        const raw = await getChunk(keyOf(r, seq++));
+        if (id !== pl.id) break;
+        if (!raw) continue;
+        let a = cut(raw);
+        const g1 = gainFor(sortedFrames(frameRms(a))), g0 = g || g1;
+        g = g1 > g0 ? g0 * 0.7 + g1 * 0.3 : g1; // 小さい所ではゆっくり上げ、大きい所ではすぐ下げる
+        a = amplify(a, g);
+        if (at < pos) a = a.subarray(Math.min(a.length, Math.round(pos - at)));
+        at += raw.length;
+        if (!a.length) continue;
+        const b = pl.ctx.createBuffer(1, a.length, SR), n = pl.ctx.createBufferSource();
+        b.getChannelData(0).set(a);
+        n.buffer = b;
+        n.connect(pl.ctx.destination);
+        if (!next) { next = pl.ctx.currentTime + 0.05; Object.assign(pl, { on: true, from: pos, t0: next }); }
+        n.start(next);
+        next += a.length / SR;
+        pl.nodes.push(n);
+        n.onended = () => { pl.nodes = pl.nodes.filter((x) => x !== n); if (id === pl.id && end && !pl.nodes.length) { plStop(); pl.pos = 0; renderPlayer(); } };
+      }
+      busy = false;
+      if (id === pl.id && end && !next) { plStop(); toast('この記録には録音が残っていません', 4000); }
+    };
+    clearInterval(pl.timer);
+    pl.timer = setInterval(() => { fill(); renderPlayer(); }, 300);
+    await fill();
+    renderPlayer();
+  };
+  const closePlayer = () => {
+    if (!pl.r) return;
+    plStop();
+    setSession('auto');
+    if (pl.ctx) { pl.ctx.close().catch(() => {}); pl.ctx = null; }
+    pl.r = null; pl.pos = 0;
+    $('player').classList.add('hidden');
+    render();
+  };
+  // カーソルの所の言葉が、録音のどこにあるか。文ごとの時刻から探し、見つからなければ文字の位置の割合で決める
+  const timeOfText = async (r, cur) => {
+    const uni = (r.by === 'Gemini' ? (await gAll(r, 'r')).filter((x) => x.id[0] === 'p').flatMap((x) => x.words) : []).concat(r.by === 'Gemini' ? [] : (await gAll(r, 'u')).flat());
+    let all = '';
+    const ts = [];
+    uni.sort((a, b) => a.s - b.s).forEach((w) => { const t = bare(w.t), d = Math.max(0, (w.e - w.s) || 0); for (let i = 0; i < t.length; i++) ts.push(w.s + d * i / t.length); all += t; });
+    const guess = r.text.length ? cur / r.text.length * r.audioLen / SR : 0;
+    // 行の始めの時刻と名前は、録音の言葉ではないので外す
+    const tail = bare(r.text.slice(cur, cur + 120).replace(/(^|\n)(\[[\d:]+\] )?([^：\n]{1,40}：)?/g, (m, a, t, n) => (a || t || (n && (r.names || []).includes(n.slice(0, -1))) ? '' : m)));
+    for (let len = 12; len >= 5; len--) for (let o = 0; o <= 24 && o + len <= tail.length; o += 4) {
+      const q = tail.slice(o, o + len);
+      let best = null;
+      for (let i = all.indexOf(q); i >= 0; i = all.indexOf(q, i + 1)) if (best == null || Math.abs(ts[i] - guess) < Math.abs(best - guess)) best = ts[i];
+      if (Number.isFinite(best)) return Math.max(0, best - o * 0.12 - 0.7);
+    }
+    return Math.max(0, guess - 2);
+  };
+  const bare = (s) => s.replace(/[\s、。？！?!…「」〔〕]/g, '');
+  let picked = false; // 文字欄に触れたか
+  textEl.addEventListener('focus', () => { picked = true; });
+  $('playBtn').onclick = async () => {
+    const r = current, cur = textEl.selectionStart, use = picked && cur > 0 && cur < r.text.length;
+    Object.assign(pl, { r, pos: 0 });
+    // iPhone は、押した直後に音の準備をしないと鳴らせない
+    setSession('playback');
+    pl.ctx = new (window.AudioContext || window.webkitAudioContext)();
+    pl.ctx.resume().catch(() => {});
+    $('player').classList.remove('hidden');
+    render();
+    const pos = use ? await timeOfText(r, cur) * SR : 0;
+    if (pl.r === r) plPlay(Math.min(pos, r.audioLen - SR));
+  };
+  $('plPlay').onclick = () => (pl.on ? plStop() : plPlay(pl.pos));
+  const plMove = (sec) => { const p = Math.max(0, Math.min(pl.r.audioLen - SR, plPos() + sec * SR)); if (pl.on) plPlay(p); else { pl.pos = p; renderPlayer(); } };
+  $('plBack').onclick = () => plMove(-10);
+  $('plFwd').onclick = () => plMove(10);
+  $('plSeek').oninput = () => { pl.drag = true; $('plTime').textContent = `${fmtDur(+$('plSeek').value)} / ${fmtDur(pl.r.audioLen / SR)}`; };
+  $('plSeek').onchange = () => { pl.drag = false; const p = +$('plSeek').value * SR; if (pl.on) plPlay(p); else { pl.pos = p; renderPlayer(); } };
+  $('plClose').onclick = closePlayer;
+
   // ---------- その他 ----------
   // 複数の CPU を使えない理由の手がかり
   const coiWhy = () => {
@@ -1955,10 +2357,22 @@ registerProcessor('moji-capture', MojiCapture);`;
     catch (e) { toast('コピーできませんでした'); }
   };
   $('audioBtn').onclick = () => { $('moreDlg').close(); exportAudio(); };
-  $('moreBtn').onclick = () => $('moreDlg').showModal();
+  // 使えない項目は出さない
+  $('moreBtn').onclick = async () => {
+    const r = current, show = (id, on) => $(id).classList.toggle('hidden', !on);
+    show('nameBtn', (r.names || []).length > 0);
+    show('redoBtn', !!GA && !!gemKey() && r.audioLen > SR);
+    show('audioBtn', r.audioLen > 0);
+    show('deleteBtn', !isEmpty(r) || records.length > 1);
+    let old = [];
+    try { old = await audioTx('readonly', (st) => st.getAllKeys(gRange(r, 'v'))); } catch (e) {}
+    show('swapBtn', old.length > 0);
+    if (!$('moreDlg').open) $('moreDlg').showModal();
+  };
   $('moreClose').onclick = () => $('moreDlg').close();
   $('newBtn').onclick = () => {
     $('moreDlg').close();
+    if (!okToStop()) return;
     stopRecording();
     if (isEmpty(current)) { current.title = '記録 ' + fmtDate(Date.now()); persist(); }
     else current = newRecord();
@@ -1975,6 +2389,7 @@ registerProcessor('moji-capture', MojiCapture);`;
     if (gem.r === r) gem.job.cancel = true;
     else gem.tasks = gem.tasks.filter((x) => x !== r);
     if (rec.r === r) { rec.r = null; rec.drafts = []; }
+    if (pl.r === r) closePlayer();
     deleteAudio(r);
     records = records.filter((x) => x !== r);
     persist();
@@ -2051,6 +2466,7 @@ registerProcessor('moji-capture', MojiCapture);`;
       </li>`;
     }).join('');
   };
+  $('keepNote').classList.toggle('hidden', !(IS_IOS && !navigator.standalone));
   $('listBtn').onclick = () => { $('search').value = ''; renderList(); $('listDlg').showModal(); };
   $('listClose').onclick = () => $('listDlg').close();
   $('search').addEventListener('input', renderList);
@@ -2058,6 +2474,7 @@ registerProcessor('moji-capture', MojiCapture);`;
     const li = e.target.closest('li[data-id]');
     if (!li) return;
     if (li.dataset.id !== current.id) {
+      if (!okToStop()) return;
       stopRecording();
       current = records.find((r) => r.id === li.dataset.id);
       showCurrent();
@@ -2082,13 +2499,15 @@ registerProcessor('moji-capture', MojiCapture);`;
     $('optPunct').checked = settings.punct;
     $('optFiller').checked = settings.filler;
     $('optTime').checked = settings.time;
+    $('optPocket').checked = settings.pocket;
+    $('optAlarm').checked = settings.alarm;
     $('gemKey').value = gemKey();
     $('vocab').value = settings.vocab;
     dlg.showModal();
   };
   $('settingsCancel').onclick = () => dlg.close();
   $('settingsSave').onclick = () => {
-    const next = { ...settings, model: $('modelSel').value, punct: $('optPunct').checked, filler: $('optFiller').checked, time: $('optTime').checked, fs: fsChoice, vocab: $('vocab').value };
+    const next = { ...settings, model: $('modelSel').value, punct: $('optPunct').checked, filler: $('optFiller').checked, time: $('optTime').checked, pocket: $('optPocket').checked, alarm: $('optAlarm').checked, fs: fsChoice, vocab: $('vocab').value };
     const key = $('gemKey').value.trim(), newKey = key !== gemKey();
     if (newKey) { if (key) { localStorage.setItem(K.gemKey, key); next.gemini = true; } else localStorage.removeItem(K.gemKey); }
     if (next.model !== settings.model) {
@@ -2116,7 +2535,10 @@ registerProcessor('moji-capture', MojiCapture);`;
       if (keys.length > r.audioSeq) {
         for (let s = r.audioSeq + 1; s <= keys.length; s++) {
           const b = await audioTx('readonly', (st) => st.get(keyOf(r, s)));
-          if (b) r.audioLen += (b.b || b).byteLength / 2;
+          const n = b ? (b.b || b).byteLength / 2 : 0;
+          r.audioLen += n;
+          r.audioSeq = s;
+          addLen(r, n);
         }
         r.audioSeq = keys.length;
         r.duration = r.audioLen / SR;
@@ -2131,6 +2553,8 @@ registerProcessor('moji-capture', MojiCapture);`;
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) $('unsupported').classList.remove('hidden');
   showCurrent();
   renderMode();
+  // 前に開いたとき、Gemini の清書の途中でページが閉じた記録は、続きから仕上げる
+  setTimeout(() => gemAgain(['run', 'wait']), 1500);
 })();
 </script>
 </body>
