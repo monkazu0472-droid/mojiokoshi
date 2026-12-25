@@ -209,6 +209,7 @@
   <div id="player" class="notice hidden">
     <div class="line"><button type="button" id="plBack">−10秒</button><button type="button" id="plPlay" class="primary">再生</button><button type="button" id="plFwd">＋10秒</button><span id="plTime"></span><button type="button" id="plClose">閉じる</button></div>
     <input type="range" id="plSeek" min="0" max="100" step="1" value="0" aria-label="再生する所">
+    <div class="line"><span>精度を調べるときなど、一部だけ渡したいとき</span><button type="button" id="plClip">ここから10分を保存</button></div>
   </div>
 
   <div class="textwrap">
@@ -251,7 +252,7 @@
   <h2>録音を書き出す</h2>
   <p id="exportText"></p>
   <div class="bar"><div id="exportBar"></div></div>
-  <p class="note">雑音を減らした録音は、聞くためのものです。PC などで文字にし直すときは「雑音を減らさずに書き出す」を選んでください（そのほうが正確です）。</p>
+  <p class="note" id="exportNote">雑音を減らした録音は、聞くためのものです。PC などで文字にし直すときは「雑音を減らさずに書き出す」を選んでください（そのほうが正確です）。</p>
   <div class="row dlg-actions">
     <button type="button" id="exportSave" class="btn-primary hidden">保存する</button>
     <button type="button" id="exportPlain">雑音を減らさずに書き出す</button>
@@ -2192,6 +2193,8 @@ registerProcessor('moji-capture', MojiCapture);`;
   };
   const exp = { id: 0, file: null, r: null, parts: null };
   const closeExport = () => { exp.id++; exp.file = exp.r = exp.parts = null; if ($('exportDlg').open) $('exportDlg').close(); };
+  // 一部だけの書き出しでは、雑音を減らす処理の進み具合と説明を出さない
+  const exportView = (clip) => { $('exportBar').parentNode.classList.toggle('hidden', clip); $('exportNote').classList.toggle('hidden', clip); };
   const exportAudio = async () => {
     const r = current;
     let parts = [];
@@ -2204,6 +2207,7 @@ registerProcessor('moji-capture', MojiCapture);`;
     $('exportSave').classList.add('hidden');
     $('exportPlain').classList.remove('hidden');
     $('exportCancel').textContent = 'やめる';
+    exportView(false);
     bar.style.width = '0';
     text.textContent = '「ザー」という雑音を減らしています。画面を閉じずにお待ちください。';
     $('exportDlg').showModal();
@@ -2360,6 +2364,37 @@ registerProcessor('moji-capture', MojiCapture);`;
   $('plSeek').oninput = () => { pl.drag = true; $('plTime').textContent = `${fmtDur(+$('plSeek').value)} / ${fmtDur(pl.r.audioLen / SR)}`; };
   $('plSeek').onchange = () => { pl.drag = false; const p = +$('plSeek').value * SR; if (pl.on) plPlay(p); else { pl.pos = p; renderPlayer(); } };
   $('plClose').onclick = closePlayer;
+  // 聞いている所から10分だけを書き出す。雑音を減らさず、全体を同じ倍率で大きくするだけ（精度を調べるため、元の音に近いまま渡せる）
+  const CLIP = 10 * 60 * SR;
+  $('plClip').onclick = async () => {
+    const r = pl.r, pos = Math.round(plPos()), id = ++exp.id;
+    if (!r) return;
+    plStop();
+    let [seq, at] = chunkAt(r, pos), len = 0, from = -1;
+    const parts = [];
+    for (; seq <= r.audioSeq && len < CLIP; seq++) {
+      const raw = await getChunk(keyOf(r, seq));
+      if (id !== exp.id || pl.r !== r) return;
+      if (!raw) continue;
+      const a = raw.subarray(Math.max(0, Math.min(raw.length, pos - at)));
+      if (from < 0 && a.length) from = Math.max(at, pos);
+      at += raw.length;
+      parts.push(a.subarray(0, CLIP - len));
+      len += parts[parts.length - 1].length;
+    }
+    if (!len) return toast('ここから先には録音が残っていません', 4000);
+    const { b, k } = packChunk(joinF32(parts, len)), t = fmtDur(from / SR);
+    const file = makeWav({ title: `${r.title || '録音'}_${t.replace(/:/g, '-')}から` }, [b]);
+    // iPhone は、ボタンを押した直後でないと保存の画面を開けない。できあがってから押してもらう
+    Object.assign(exp, { r, parts: null, file });
+    exportView(true);
+    $('exportText').textContent = `${t} から ${fmtDur((from + len) / SR)} まで（約${Math.ceil(file.size / 1e6)}MB）を取り出しました。「保存する」を押してください。元の録音は変わりません。`;
+    $('exportSave').classList.remove('hidden');
+    $('exportPlain').classList.add('hidden');
+    $('exportCancel').textContent = '閉じる';
+    $('exportDlg').showModal();
+    diag.log(`一部の書き出し ${t} から${Math.round(len / SR)}秒 倍率${k.toFixed(1)}`);
+  };
 
   // ---------- その他 ----------
   // 複数の CPU を使えない理由の手がかり
