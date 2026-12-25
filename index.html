@@ -209,7 +209,6 @@
   <div id="player" class="notice hidden">
     <div class="line"><button type="button" id="plBack">−10秒</button><button type="button" id="plPlay" class="primary">再生</button><button type="button" id="plFwd">＋10秒</button><span id="plTime"></span><button type="button" id="plClose">閉じる</button></div>
     <input type="range" id="plSeek" min="0" max="100" step="1" value="0" aria-label="再生する所">
-    <div class="line"><span>精度を調べるときなど、一部だけ渡したいとき</span><button type="button" id="plClip">ここから10分を保存</button></div>
   </div>
 
   <div class="textwrap">
@@ -229,6 +228,7 @@
     <button type="button" id="redoBtn">Gemini で文字にし直す</button>
     <button type="button" id="swapBtn">前の文字に切り替える</button>
     <button type="button" id="audioBtn">録音を書き出す（WAV）</button>
+    <button type="button" id="anaBtn">解析用に書き出す</button>
     <button type="button" id="diagBtn">動作の記録をコピー（不具合の調査用）</button>
     <button type="button" id="deleteBtn" class="btn-danger apart">この記録を消す</button>
   </div>
@@ -252,10 +252,8 @@
   <h2>録音を書き出す</h2>
   <p id="exportText"></p>
   <div class="bar"><div id="exportBar"></div></div>
-  <p class="note" id="exportNote">雑音を減らした録音は、聞くためのものです。PC などで文字にし直すときは「雑音を減らさずに書き出す」を選んでください（そのほうが正確です）。</p>
   <div class="row dlg-actions">
     <button type="button" id="exportSave" class="btn-primary hidden">保存する</button>
-    <button type="button" id="exportPlain">雑音を減らさずに書き出す</button>
     <button type="button" id="exportCancel">やめる</button>
   </div>
 </dialog>
@@ -835,9 +833,6 @@
       } else if (m.type === 'run' && m.clean) {
         try { rub = rub || new RubCleaner(); self.postMessage({ type: 'result', id: m.id, out: await rub.clean(m.audio) }); }
         catch (err) { self.postMessage({ type: 'runerror', id: m.id, message: String((err && err.message) || err) }); }
-      } else if (m.type === 'run' && m.voice) {
-        try { rub = rub || new RubCleaner(); self.postMessage({ type: 'result', id: m.id, out: await rub.voice(m.audio) }); }
-        catch (err) { self.postMessage({ type: 'runerror', id: m.id, message: String((err && err.message) || err) }); }
       } else if (m.type === 'run') {
         try { self.postMessage({ type: 'result', id: m.id, text: await asr.transcribe(m.audio, m.beam || 1, m.words, m.thr) }); }
         catch (err) { self.postMessage({ type: 'runerror', id: m.id, message: String((err && err.message) || err) }); }
@@ -870,7 +865,7 @@
             this.jobs.delete(m.id);
             this.busy = false;
             if (j) {
-              const sec = (Date.now() - j.t0) / 1000, name = j.opts.clean ? '擦れ音の処理' : j.opts.voice ? '書き出しの処理' : j.prio === 0 ? '下書き' : '清書';
+              const sec = (Date.now() - j.t0) / 1000, name = j.opts.clean ? '擦れ音の処理' : j.prio === 0 ? '下書き' : '清書';
               diag.inc(name + 'の件数');
               diag.inc(name + 'の音声(秒)', j.sec);
               diag.inc(name + 'の処理(秒)', sec);
@@ -2119,17 +2114,20 @@ registerProcessor('moji-capture', MojiCapture);`;
     }
   };
   const safeName = (s, d) => (s || d).replace(/[\\/:*?"<>|]/g, '_');
-  const saveFile = async (file) => {
+  const saveFile = async (...files) => {
     // スマホでは共有の画面を開き、「"ファイル"に保存」などを選べるようにする
-    if (IS_MOBILE && navigator.canShare && navigator.canShare({ files: [file] })) {
-      try { await navigator.share({ files: [file] }); } catch (e) { if (e.name !== 'AbortError') toast('保存できませんでした'); }
+    if (IS_MOBILE && navigator.canShare && navigator.canShare({ files })) {
+      try { await navigator.share({ files }); } catch (e) { if (e.name !== 'AbortError') toast('保存できませんでした'); }
       return;
     }
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(file);
-    a.download = file.name;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+    for (const file of files) {
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(file);
+      a.download = file.name;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+      await sleep(300);
+    }
   };
   $('saveBtn').onclick = () => {
     if (!fullText()) return toast('文字がありません');
@@ -2144,7 +2142,7 @@ registerProcessor('moji-capture', MojiCapture);`;
     h.setUint32(24, 16000, true); h.setUint32(28, 32000, true); h.setUint16(32, 2, true); h.setUint16(34, 16, true); w(36, 'data'); h.setUint32(40, n, true);
     return new File([h.buffer, ...parts], safeName(r.title, '録音') + '.wav', { type: 'audio/wav' });
   };
-  // 雑音を減らさない書き出し（すぐ終わる）。
+  // 聞くための書き出し。
   // 増幅前の音は小さいので、録音全体を同じ倍率で聞きやすい大きさにする（以前の録音は増幅済みなのでそのまま）。
   // 低い音を切り、清書で「擦れる音だけ」とわかった所は小さくする（保存してある録音は変えない）
   const plainWav = (r, parts) => {
@@ -2165,80 +2163,103 @@ registerProcessor('moji-capture', MojiCapture);`;
     const g = gainFor(sortedFrames(fr));
     return makeWav(r, parts.map((p) => (p instanceof ArrayBuffer ? p : toInt16(amplify(p, g)).buffer)));
   };
-  // 「ザー」という雑音を減らす書き出し。15秒ずつモデルで声を取り出す（声の聞き取りやすさのためで、清書には使わない。文字の間違いが増えるため）。
-  // つなぎ目で音が変わらないよう、前の1秒と後の0.1秒を付けて処理し、その分は捨てる
-  const cleanWav = async (r, parts, onProgress, isCancel) => {
-    const cut = lowCut(), STEP = 15 * SR, PRE = SR, POST = SR / 10, out = [], fr = [];
-    let total = 0, done = 0, pre = new Float32Array(0), buf = new Float32Array(0);
-    for (const p of parts) total += p.b.byteLength / 2;
-    for (let i = 0; i <= parts.length; i++) {
-      const last = i === parts.length;
-      if (!last) { const a = cut(unpackChunk(parts[i])); buf = joinF32([buf, a], buf.length + a.length); }
-      while (buf.length >= STEP + POST || (last && buf.length)) {
-        const n = Math.min(STEP, buf.length), x = joinF32([pre, buf.subarray(0, n + POST)], pre.length + Math.min(buf.length, n + POST));
-        const o = pre.length;
-        pre = buf.slice(Math.max(0, n - PRE), n);
-        buf = buf.slice(n);
-        // 急ぎの下書き・清書を先にするため、優先順位はいちばん下
-        const y = (await reazon.run(x, { voice: true }, 2)).slice(o, o + n);
-        if (isCancel()) throw new Error('cancel');
-        frameRms(y).forEach((v) => fr.push(v));
-        out.push(packChunk(y));
-        done += n;
-        onProgress(done / total);
+  // 解析用の書き出し：音は変えずに全体を同じ倍率で大きくし、4分の1の大きさ（4bit の IMA ADPCM・1時間で約29MB）の WAV にする。
+  // 会話に添付できる大きさ（30MB）を超えるときは分ける。文字と動作の記録も1つのファイルにして付ける
+  const IMA_STEP = [7, 8, 9, 10, 11, 12, 13, 14, 16, 17, 19, 21, 23, 25, 28, 31, 34, 37, 41, 45, 50, 55, 60, 66, 73, 80, 88, 97, 107, 118, 130, 143, 157, 173, 190, 209, 230, 253, 279, 307, 337, 371, 408, 449, 494, 544, 598, 658, 724, 796, 876, 963, 1060, 1166, 1282, 1411, 1552, 1707, 1878, 2066, 2272, 2499, 2749, 3024, 3327, 3660, 4026, 4428, 4871, 5358, 5894, 6484, 7132, 7845, 8630, 9493, 10442, 11487, 12635, 13899, 15289, 16818, 18500, 20350, 22385, 24623, 27086, 29794, 32767];
+  const IMA_NEXT = [-1, -1, -1, -1, 2, 4, 6, 8];
+  const IMA_IN = 2041, IMA_OUT = 1024; // 1かたまりのサンプル数とバイト数
+  const ANA_MAX = Math.floor(28e6 / IMA_OUT); // 1ファイルのかたまりの数（約58分）
+  const imaEncoder = () => {
+    let idx = 0;
+    return (a) => {
+      const out = new Uint8Array(IMA_OUT);
+      let v = a[0];
+      out[0] = v & 255; out[1] = (v >> 8) & 255; out[2] = idx;
+      for (let i = 1; i < IMA_IN; i++) {
+        const st = IMA_STEP[idx];
+        let d = a[i] - v, c = 0, u = st >> 3;
+        if (d < 0) { c = 8; d = -d; }
+        if (d >= st) { c |= 4; d -= st; u += st; }
+        if (d >= st >> 1) { c |= 2; d -= st >> 1; u += st >> 1; }
+        if (d >= st >> 2) { c |= 1; u += st >> 2; }
+        v = Math.max(-32768, Math.min(32767, c & 8 ? v - u : v + u));
+        idx = Math.max(0, Math.min(88, idx + IMA_NEXT[c & 7]));
+        out[4 + ((i - 1) >> 1)] |= i & 1 ? c : c << 4;
       }
-    }
-    const g = gainFor(sortedFrames(fr));
-    return makeWav(r, out.map((p) => toInt16(amplify(unpackChunk(p), g)).buffer));
+      return out;
+    };
   };
-  const exp = { id: 0, file: null, r: null, parts: null };
-  const closeExport = () => { exp.id++; exp.file = exp.r = exp.parts = null; if ($('exportDlg').open) $('exportDlg').close(); };
-  // 一部だけの書き出しでは、雑音を減らす処理の進み具合と説明を出さない
-  const exportView = (clip) => { $('exportBar').parentNode.classList.toggle('hidden', clip); $('exportNote').classList.toggle('hidden', clip); };
-  const exportAudio = async () => {
-    const r = current;
+  const imaWav = (name, blocks, samples) => {
+    const n = blocks.length * IMA_OUT, h = new DataView(new ArrayBuffer(60));
+    const w = (o, s) => [...s].forEach((c, i) => h.setUint8(o + i, c.charCodeAt(0)));
+    w(0, 'RIFF'); h.setUint32(4, 52 + n, true); w(8, 'WAVEfmt '); h.setUint32(16, 20, true); h.setUint16(20, 0x11, true); h.setUint16(22, 1, true);
+    h.setUint32(24, SR, true); h.setUint32(28, Math.round(SR * IMA_OUT / IMA_IN), true); h.setUint16(32, IMA_OUT, true); h.setUint16(34, 4, true);
+    h.setUint16(36, 2, true); h.setUint16(38, IMA_IN, true); w(40, 'fact'); h.setUint32(44, 4, true); h.setUint32(48, samples, true); w(52, 'data'); h.setUint32(56, n, true);
+    return new File([h.buffer, ...blocks], name, { type: 'audio/wav' });
+  };
+  const anaFiles = async (r, parts, onProgress, isCancel) => {
+    // 区切りごとのいちばん大きい所は、保存したときの倍率 k からわかる（k が1の区切りと以前の録音は、音から調べる）
+    const top = (p) => { if (!(p instanceof ArrayBuffer) && p.k !== 1) return 0.9 / p.k; let m = 0; for (const v of unpackChunk(p)) m = Math.max(m, Math.abs(v)); return m; };
+    const pk = parts.reduce((m, p) => Math.max(m, top(p)), 0), g = pk > ZERO ? 0.9 / pk : 1;
+    const sets = [], block = new Int16Array(IMA_IN);
+    let set = null, enc = null, n = 0, total = 0;
+    const flush = () => {
+      if (!n) return;
+      if (!set || set.blocks.length >= ANA_MAX) { sets.push(set = { at: total, blocks: [], len: 0 }); enc = imaEncoder(); }
+      block.fill(0, n);
+      set.blocks.push(enc(block));
+      set.len += n; total += n; n = 0;
+    };
+    for (let i = 0; i < parts.length; i++) {
+      const a = unpackChunk(parts[i]);
+      for (let j = 0; j < a.length; j++) { block[n++] = Math.max(-32768, Math.min(32767, Math.round(a[j] * g * 32767))); if (n === IMA_IN) flush(); }
+      if (i % 20 === 19) { onProgress((i + 1) / parts.length); await sleep(0); if (isCancel()) throw new Error('cancel'); }
+    }
+    flush();
+    const base = safeName(r.title, '録音') + '_解析用';
+    const files = sets.map((s, i) => imaWav(`${base}${sets.length > 1 ? i + 1 : ''}.wav`, s.blocks, s.len));
+    const old = await gAll(r, 'v');
+    const text = [
+      `【録音】${fmtDur(total / SR)} 音の倍率 ${g.toFixed(2)}`, ...files.map((f, i) => `${f.name}：${fmtDur(sets[i].at / SR)} から`),
+      '', `【文字】${r.by || ''}`, r.text, ...old.flatMap((v) => ['', `【前の文字】${v.by || ''}`, v.text]), '', diagText(r),
+    ].join('\n');
+    return [...files, new File([text], base + '.txt', { type: 'text/plain' })];
+  };
+  const exp = { id: 0, files: null };
+  const closeExport = () => { exp.id++; exp.files = null; if ($('exportDlg').open) $('exportDlg').close(); };
+  const exportAudio = async (ana) => {
+    const r = current, id = ++exp.id, text = $('exportText'), bar = $('exportBar');
     let parts = [];
     try { parts = await audioTx('readonly', (st) => st.getAll(audioRange(r.id))); } catch (e) {}
+    if (id !== exp.id) return;
     if (!parts || !parts.length) return toast('この記録には録音が残っていません', 4000);
-    // 以前の録音（増幅した後の音）は、そのまま書き出す
-    if (parts.some((p) => p instanceof ArrayBuffer)) return saveFile(plainWav(r, parts));
-    const id = ++exp.id, t0 = Date.now(), text = $('exportText'), bar = $('exportBar');
-    Object.assign(exp, { r, parts, file: null });
+    exp.files = null;
     $('exportSave').classList.add('hidden');
-    $('exportPlain').classList.remove('hidden');
     $('exportCancel').textContent = 'やめる';
-    exportView(false);
     bar.style.width = '0';
-    text.textContent = '「ザー」という雑音を減らしています。画面を閉じずにお待ちください。';
+    text.textContent = '準備しています。画面を閉じずにお待ちください。';
     $('exportDlg').showModal();
-    // 処理の間、画面が消えないようにする
-    let lock = null;
-    try { if ('wakeLock' in navigator) lock = await navigator.wakeLock.request('screen'); } catch (e) {}
+    await sleep(50); // 先に画面を出す
     try {
-      if (!reazon.ready) await ensureModels();
-      const file = await cleanWav(r, parts, (f) => {
-        const left = (Date.now() - t0) / 1000 * (1 - f) / f;
-        bar.style.width = Math.round(f * 100) + '%';
-        text.textContent = `「ザー」という雑音を減らしています。画面を閉じずにお待ちください。${Math.round(f * 100)}%（あと約${left < 60 ? Math.ceil(left) + '秒' : Math.ceil(left / 60) + '分'}）`;
-      }, () => id !== exp.id);
+      const files = ana ? await anaFiles(r, parts, (f) => { bar.style.width = Math.round(f * 100) + '%'; }, () => id !== exp.id) : [plainWav(r, parts)];
       if (id !== exp.id) return;
       // iPhone は、ボタンを押した直後でないと保存の画面を開けない。できあがってから押してもらう
-      exp.file = file;
-      text.textContent = 'できました。「保存する」を押してください。';
+      exp.files = files;
+      bar.style.width = '100%';
+      const mb = Math.ceil(files.reduce((s, f) => s + f.size, 0) / 1e6), wavs = files.length - 1;
+      text.textContent = ana
+        ? `録音${wavs > 1 ? `（${wavs}つに分けました）` : ''}と、文字・動作の記録をまとめました（合わせて約${mb}MB）。「保存する」を押して保存し、${wavs + 1}つのファイルを会話に添付してください。`
+        : `できました（約${mb}MB）。「保存する」を押してください。`;
       $('exportSave').classList.remove('hidden');
-      $('exportPlain').classList.add('hidden');
       $('exportCancel').textContent = '閉じる';
-      diag.log(`書き出し ${fmtDur(r.audioLen / SR)} の雑音を減らした ${((Date.now() - t0) / 1000).toFixed(0)}秒`);
+      diag.log(`${ana ? '解析用の' : ''}書き出し ${fmtDur(r.audioLen / SR)} 約${mb}MB`);
     } catch (e) {
       if (id !== exp.id) return;
-      diag.log('書き出しの処理ができませんでした ' + e.message);
-      text.textContent = '雑音を減らせませんでした。そのままの音なら書き出せます。';
-    } finally {
-      if (lock) lock.release().catch(() => {});
+      diag.log('書き出しができませんでした ' + e.message);
+      text.textContent = '書き出しができませんでした：' + e.message;
     }
   };
-  $('exportSave').onclick = () => { if (exp.file) saveFile(exp.file); };
-  $('exportPlain').onclick = () => { const { r, parts } = exp; closeExport(); if (parts) saveFile(plainWav(r, parts)); };
+  $('exportSave').onclick = () => { if (exp.files) saveFile(...exp.files); };
   $('exportCancel').onclick = closeExport;
   $('exportDlg').addEventListener('cancel', (e) => { e.preventDefault(); closeExport(); });
 
@@ -2364,37 +2385,6 @@ registerProcessor('moji-capture', MojiCapture);`;
   $('plSeek').oninput = () => { pl.drag = true; $('plTime').textContent = `${fmtDur(+$('plSeek').value)} / ${fmtDur(pl.r.audioLen / SR)}`; };
   $('plSeek').onchange = () => { pl.drag = false; const p = +$('plSeek').value * SR; if (pl.on) plPlay(p); else { pl.pos = p; renderPlayer(); } };
   $('plClose').onclick = closePlayer;
-  // 聞いている所から10分だけを書き出す。雑音を減らさず、全体を同じ倍率で大きくするだけ（精度を調べるため、元の音に近いまま渡せる）
-  const CLIP = 10 * 60 * SR;
-  $('plClip').onclick = async () => {
-    const r = pl.r, pos = Math.round(plPos()), id = ++exp.id;
-    if (!r) return;
-    plStop();
-    let [seq, at] = chunkAt(r, pos), len = 0, from = -1;
-    const parts = [];
-    for (; seq <= r.audioSeq && len < CLIP; seq++) {
-      const raw = await getChunk(keyOf(r, seq));
-      if (id !== exp.id || pl.r !== r) return;
-      if (!raw) continue;
-      const a = raw.subarray(Math.max(0, Math.min(raw.length, pos - at)));
-      if (from < 0 && a.length) from = Math.max(at, pos);
-      at += raw.length;
-      parts.push(a.subarray(0, CLIP - len));
-      len += parts[parts.length - 1].length;
-    }
-    if (!len) return toast('ここから先には録音が残っていません', 4000);
-    const { b, k } = packChunk(joinF32(parts, len)), t = fmtDur(from / SR);
-    const file = makeWav({ title: `${r.title || '録音'}_${t.replace(/:/g, '-')}から` }, [b]);
-    // iPhone は、ボタンを押した直後でないと保存の画面を開けない。できあがってから押してもらう
-    Object.assign(exp, { r, parts: null, file });
-    exportView(true);
-    $('exportText').textContent = `${t} から ${fmtDur((from + len) / SR)} まで（約${Math.ceil(file.size / 1e6)}MB）を取り出しました。「保存する」を押してください。元の録音は変わりません。`;
-    $('exportSave').classList.remove('hidden');
-    $('exportPlain').classList.add('hidden');
-    $('exportCancel').textContent = '閉じる';
-    $('exportDlg').showModal();
-    diag.log(`一部の書き出し ${t} から${Math.round(len / SR)}秒 倍率${k.toFixed(1)}`);
-  };
 
   // ---------- その他 ----------
   // 複数の CPU を使えない理由の手がかり
@@ -2406,31 +2396,35 @@ registerProcessor('moji-capture', MojiCapture);`;
       : !sw.controller ? '仕組みがまだ動いていない'
       : '仕組みは動いているが、ブラウザが認めていない');
   };
-  $('diagBtn').onclick = async () => {
+  const diagText = (r) => {
     const os = (UA.match(/(iPhone|iPad|Android)[^;)]*(;[^;)]*)?/) || [IS_MOBILE ? 'スマホ' : 'PC'])[0];
     const browser = (UA.match(/(Version\/[\d.]+.*Safari|CriOS\/[\d.]+|FxiOS\/[\d.]+|Edg\/[\d.]+|Chrome\/[\d.]+|Firefox\/[\d.]+)/) || [''])[0];
     const nums = Object.keys(diag.n).map((k) => `${k}: ${Math.round(diag.n[k] * 100) / 100}`);
-    const out = [
+    return [
       '【文字おこし 動作の記録】' + fmtDate(Date.now()),
       `端末: ${os} ${browser}`,
       `下書き: ${reazon.ready ? reazon.cfg.key : '未読み込み'} / 清書: ${useWhisper() ? whisper.cfg.key : reazon.ready ? reazon.cfg.key : '未読み込み'}`,
       `Gemini: ${useGem() ? '使う' : gemKey() ? '切' : 'キーなし'}`,
       `複数CPU: ${window.crossOriginIsolated ? '使える' : '使えない'}（端末のCPU数 ${navigator.hardwareConcurrency || '不明'}）${coiWhy()}`,
-      `この記録: 録音 ${fmtDur(current.audioLen / SR)} / 清書済み ${fmtDur(current.doneLen / SR)} / ${current.text.length}字`,
+      `この記録: 録音 ${fmtDur(r.audioLen / SR)} / 清書済み ${fmtDur(r.doneLen / SR)} / ${r.text.length}字`,
       '― 数 ―', ...nums,
       '― 流れ ―', ...diag.lines,
     ].join('\n');
+  };
+  $('diagBtn').onclick = async () => {
     $('moreDlg').close();
-    try { await navigator.clipboard.writeText(out); toast('動作の記録をコピーしました。会話に貼ってください', 3500); }
+    try { await navigator.clipboard.writeText(diagText(current)); toast('動作の記録をコピーしました。会話に貼ってください', 3500); }
     catch (e) { toast('コピーできませんでした'); }
   };
-  $('audioBtn').onclick = () => { $('moreDlg').close(); exportAudio(); };
+  $('audioBtn').onclick = () => { $('moreDlg').close(); exportAudio(false); };
+  $('anaBtn').onclick = () => { $('moreDlg').close(); exportAudio(true); };
   // 使えない項目は出さない
   $('moreBtn').onclick = async () => {
     const r = current, show = (id, on) => $(id).classList.toggle('hidden', !on);
     show('nameBtn', (r.names || []).length > 0);
     show('redoBtn', !!GA && !!gemKey() && r.audioLen > SR);
     show('audioBtn', r.audioLen > 0);
+    show('anaBtn', r.audioLen > 0);
     show('deleteBtn', !isEmpty(r) || records.length > 1);
     let old = [];
     try { old = await audioTx('readonly', (st) => st.getAllKeys(gRange(r, 'v'))); } catch (e) {}
