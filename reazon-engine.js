@@ -1,6 +1,10 @@
 // ReazonSpeech（日本語専用の音声認識・reazonspeech-k2-v2）を、ブラウザの中だけで動かす。
 // 音声の特徴（Kaldi 方式の fbank）を取り出し、Zipformer の RNN-T を貪欲法で文字に直す。
-import * as ort from 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.22.0/dist/ort.wasm.min.mjs';
+// 計算の部品は、始めの import ではなく、使うときに読み込む。始めの import だと、複数の CPU を使う仕組み（coi-sw.js）が
+// 入っているとき、Safari が別の場所の部品を止めてしまい、作業場ごと動かなくなる（2026-12-30 に確認）
+const ORT = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.22.0/dist/ort.wasm.min.mjs';
+let ort = null;
+const loadOrt = async () => { ort ||= await import(ORT); };
 
 const REPO = 'https://huggingface.co/reazon-research/reazonspeech-k2-v2/resolve/main/';
 const FILES = {
@@ -169,6 +173,7 @@ const HOP = 256, FR = 320; // モデルの刻み（16ms）、音量を見る刻�
 const SQ_HANN = Float64Array.from({ length: NFFT }, (_, i) => Math.sqrt(0.5 - 0.5 * Math.cos(2 * Math.PI * i / NFFT)));
 export class RubCleaner {
   async load() {
+    await loadOrt();
     const buf = await fetchCached('gtcrn.onnx', null, new URL('gtcrn.onnx', import.meta.url).href);
     this.net = await ort.InferenceSession.create(new Uint8Array(buf), { executionProviders: ['wasm'], graphOptimizationLevel: 'all' });
   }
@@ -302,6 +307,7 @@ export class ReazonASR {
 
   // threads：CPU を何個使うか（使えないときは 1）
   async load({ threads = 1, onProgress } = {}) {
+    await loadOrt();
     ort.env.wasm.numThreads = threads;
     const [enc, dec, joi, tok] = await Promise.all([
       fetchCached(FILES.encoder, onProgress),

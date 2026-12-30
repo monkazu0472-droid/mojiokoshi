@@ -11,7 +11,7 @@
   // この仕組みで読み込めなかった端末では、仕組みを外して使う（通信の失敗で外れていた端末は、元に戻す）
   const NET_ERR = /fetch|network|load failed|importing a module|読み込めませんでした|connection/i;
   if (NET_ERR.test(localStorage.getItem('mojiokoshi.noCoi') || '')) localStorage.removeItem('mojiokoshi.noCoi');
-  // iPhone・iPad では使わない。この仕組みを入れると、文字おこしの部品の読み込みを Safari が止めてしまい、下書きも清書も動かない（2026-12-30 に確認）
+  // iPhone・iPad では使わない。この仕組みが入っていると、Safari が文字おこしの部品の読み込みを止めることがあり、下書きも清書も動かなくなった（2026-12-30 に確認）
   const COI_NG = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
   // 録音や清書の途中では読み込み直さない（録音が途切れるため）
   const reloadIfFree = () => { if (!window.pageBusy || !window.pageBusy()) location.reload(); };
@@ -812,7 +812,7 @@
     };`;
   // 日本語専用（ReazonSpeech）。中身は reazon-engine.js。beam 1 は下書き（速い）、4 は清書
   const REAZON_WORKER = () => `
-    import { ReazonASR, RubCleaner } from '${new URL('reazon-engine.js?v=20261225a', location.href).href}';
+    import { ReazonASR, RubCleaner } from '${new URL('reazon-engine.js?v=20261230a', location.href).href}';
     let asr = null, rub = null;
     self.onmessage = async (e) => {
       const m = e.data;
@@ -1018,7 +1018,7 @@
     }
     if (!reazon.ready) {
       const r = (t) => ({ key: 'reazon|t' + t, label: '日本語専用', mb: 161, msg: { threads: t } });
-      const cands = window.crossOriginIsolated && MAX_THREADS > 1 ? [r(MAX_THREADS), r(1)] : [r(1)];
+      const cands = window.crossOriginIsolated && !COI_NG && MAX_THREADS > 1 ? [r(MAX_THREADS), r(1)] : [r(1)];
       try {
         await loadWithFallback(reazon, cands);
       } catch (e) {
