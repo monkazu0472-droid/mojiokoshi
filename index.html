@@ -10,12 +10,12 @@
   // CPU を複数同時に使うための仕組み（coi-sw.js）を入れ、初回だけ読み込み直す。
   // この仕組みで読み込めなかった端末では、仕組みを外して使う（通信の失敗で外れていた端末は、元に戻す）
   const NET_ERR = /fetch|network|load failed|importing a module|読み込めませんでした|connection/i;
-  // 印が「1」なのは、理由を残していなかった前の版のもの。一度だけ消して試し直す（また失敗したら、日時と理由の付いた印になる）
-  const oldCoi = localStorage.getItem('mojiokoshi.noCoi') || '';
-  if (oldCoi === '1' || NET_ERR.test(oldCoi)) localStorage.removeItem('mojiokoshi.noCoi');
+  if (NET_ERR.test(localStorage.getItem('mojiokoshi.noCoi') || '')) localStorage.removeItem('mojiokoshi.noCoi');
+  // iPhone・iPad では使わない。この仕組みを入れると、文字おこしの部品の読み込みを Safari が止めてしまい、下書きも清書も動かない（2026-12-30 に確認）
+  const COI_NG = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
   // 録音や清書の途中では読み込み直さない（録音が途切れるため）
   const reloadIfFree = () => { if (!window.pageBusy || !window.pageBusy()) location.reload(); };
-  if (localStorage.getItem('mojiokoshi.noCoi')) {
+  if (COI_NG || localStorage.getItem('mojiokoshi.noCoi')) {
     if ('serviceWorker' in navigator) {
       navigator.serviceWorker.getRegistrations().then((rs) => {
         Promise.all(rs.map((r) => r.unregister())).then(() => {
@@ -1024,9 +1024,9 @@
       } catch (e) {
         if (await netFail(e)) { e.net = true; throw e; }
         // 複数 CPU の仕組みが合わない端末では、仕組みを外して読み込み直す（録音中などは、終わったあとの清書のときに行う）
+        // 録音中でも印は残し、次に開いたときは必ず仕組みを外す
+        if (window.crossOriginIsolated) { localStorage.setItem('mojiokoshi.noCoi', fmtDate(Date.now()) + ' ' + e.message); localStorage.removeItem(K_BAD); }
         if (window.crossOriginIsolated && !window.pageBusy()) {
-          localStorage.setItem('mojiokoshi.noCoi', fmtDate(Date.now()) + ' ' + e.message);
-          localStorage.removeItem(K_BAD);
           toast('この端末に合わせて設定を変え、ページを読み込み直します', 4000);
           setTimeout(reloadIfFree, 2500);
           throw new Error('reload');
@@ -2416,7 +2416,7 @@ registerProcessor('moji-capture', MojiCapture);`;
   const coiWhy = () => {
     if (window.crossOriginIsolated) return '';
     const sw = navigator.serviceWorker, off = localStorage.getItem('mojiokoshi.noCoi');
-    return ' 理由: ' + (off ? `以前の読み込み失敗で仕組みを外した${off === '1' ? '' : '（' + off + '）'}`
+    return ' 理由: ' + (COI_NG ? 'iPhone・iPad では使わない' : off ? `以前の読み込み失敗で仕組みを外した${off === '1' ? '' : '（' + off + '）'}`
       : !sw ? '仕組み（サービスワーカー）に対応していない'
       : !sw.controller ? '仕組みがまだ動いていない'
       : '仕組みは動いているが、ブラウザが認めていない');
