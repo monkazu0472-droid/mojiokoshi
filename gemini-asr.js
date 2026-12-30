@@ -111,9 +111,9 @@
   const waitOf = (body) => { const m = /"retryDelay":\s*"([\d.]+)s"|retry in ([\d.]+)\s*s/i.exec(body); return m ? Math.min(90, parseFloat(m[1] || m[2]) + 1) : 30; };
   // 1つの区切りを文字にする。混雑や通信の失敗は、間をあけて5回までやり直す
   const transcribe = async (o) => {
-    const { key, wav, sec, vocab, isCancel = () => false, log = () => {} } = o;
+    const { key, wav, sec, isCancel = () => false, log = () => {} } = o;
     const cfg = { language_codes: ['ja-JP'], mode: { type: 'verbatim', diarization_mode: 'speaker', timestamp_granularities: ['word'] } };
-    if (vocab && vocab.length) cfg.custom_vocabulary = vocab.slice(0, 1000);
+    // 登録した言葉（custom_vocabulary）は送らない。話した人の区別や時刻と一緒に送ると、受け付けられずに失敗する（Google の説明にある決まり）
     const head = JSON.stringify({ model: MODEL, store: false, generation_config: { transcription_config: cfg } }).slice(0, -1);
     const body = new Blob([head, ',"input":[{"type":"audio","mime_type":"audio/wav","data":"', ...base64(wav), '"}]}']);
     let last = null;

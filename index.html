@@ -281,7 +281,7 @@
   <label class="check"><input type="checkbox" id="optTime"> 区切りごとに録音の経過時間を付ける</label>
   <p class="note">これから清書する文字に使います。すでにある文字は変わりません。</p>
 
-  <label>よく出る名前や言葉（1行に1つ）
+  <label>よく出る名前や言葉（1行に1つ。端末の中の文字おこしに使います）
     <textarea id="vocab" rows="4" placeholder="例：山田太郎"></textarea>
   </label>
   <p class="note">ここに書いた言葉は、清書のときに選ばれやすくなります。</p>
@@ -325,7 +325,7 @@
 
 <div id="toast"></div>
 
-<script src="gemini-asr.js?v=20261225b"></script>
+<script src="gemini-asr.js?v=20261230b"></script>
 <script>
 (() => {
   // 仕組み：録音を端末に確実に残し（5秒ごと）、話しながらは日本語専用モデルで灰色の下書きを出す。
@@ -1378,7 +1378,6 @@
     const have = new Map((await gAll(r, 'r')).map((x) => [x.id, x.words]));
     const pieces = GA.planPieces(fr, n), blocks = n > GA.PIECE_MAX * SR ? GA.planBlocks(n) : [];
     const total = [...pieces, ...blocks].reduce((t, [s, e]) => t + e - s, 0);
-    const vocab = vocabList();
     const got = { p: [], b: [], a: [], w: [] }; // 短い区切り・長い区切り・抜けた所の聞き直し・話した人の調べ直し
     let done = 0, row = 0, stop = null, last = null, all = total;
     const span = (x) => `${fmtDur(x.s)}〜${fmtDur(x.e)}`;
@@ -1389,7 +1388,7 @@
         got[kind].push(x);
         if (!x.words) {
           try {
-            const words = await GA.transcribe({ key, wav: await load(s, e), sec: (e - s) / SR, vocab, isCancel: () => job.cancel || job.skip || !!stop, log: (m) => job.log(`${m}（${span(x)}）`) });
+            const words = await GA.transcribe({ key, wav: await load(s, e), sec: (e - s) / SR, isCancel: () => job.cancel || job.skip || !!stop, log: (m) => job.log(`${m}（${span(x)}）`) });
             for (const w of words) { w.s += x.s; w.e += x.s; }
             x.words = words;
             row = 0;
