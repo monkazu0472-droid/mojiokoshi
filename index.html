@@ -810,7 +810,7 @@
     };`;
   // 日本語専用（ReazonSpeech）。中身は reazon-engine.js。beam 1 は下書き（速い）、4 は清書
   const REAZON_WORKER = () => `
-    import { ReazonASR, RubCleaner } from '${new URL('reazon-engine.js?v=20261230a', location.href).href}';
+    import { ReazonASR, RubCleaner } from '${new URL('reazon-engine.js?v=20261230b', location.href).href}';
     let asr = null, rub = null;
     self.onmessage = async (e) => {
       const m = e.data;

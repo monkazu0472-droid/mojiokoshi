@@ -407,12 +407,16 @@ export class ReazonASR {
         const from = Math.max(0, a - GAP.pad), got = await this.beamTokens(audio.slice(Math.round(from * SR), Math.round(Math.min(sec, b + GAP.pad) * SR)), B, tree);
         got.forEach((x) => { x.s += from; });
         // 切り出した所の端で、前後の文字と同じ文字がもう一度出ることがあるので外す
-        for (let k = Math.min(3, got.length, i); k > 0; k--) if (eq(got.slice(0, k), out.slice(i - k, i))) { got.splice(0, k); break; }
+        // 文の始めの1文字は、本当の時刻より早く出ることがある（「大」…「丈夫」）。聞き直した言葉がその文字で始まらないときは、その文字の前に入れる
+        let head = i === 1 && out.length > 1;
+        for (let k = Math.min(3, got.length, i); k > 0; k--) if (eq(got.slice(0, k), out.slice(i - k, i))) { got.splice(0, k); head = false; break; }
         for (let k = Math.min(3, got.length, out.length - i); k > 0; k--) if (eq(got.slice(-k), out.slice(i, i + k))) { got.splice(-k, k); break; }
+        if (head) for (let k = Math.min(3, got.length); k > 0; k--) if (eq(got.slice(-k), out.slice(0, k))) { got.splice(-k, k); break; }
         // 文の最後の1〜2文字が、次の言葉の終わりまで遅れて出ていることがある。そのときは、その文字の後ろに入れる
         const tail = i && i < out.length && out.length - i <= 2 && out[i].s > sec - 1;
         const ok = this.textOf(got).length >= GAP.min && !same(got, out.slice(Math.max(0, i - got.length - 6), i + (tail ? 2 : 0))) && !same(got, out.slice(i, i + got.length + 6));
-        if (ok) (tail ? late : res).push(...got);
+        if (ok && head) res.splice(res.length - 1, 0, ...got);
+        else if (ok) (tail ? late : res).push(...got);
       }
       if (i < out.length) res.push(out[i]);
     }
