@@ -986,9 +986,11 @@
     throw last || new Error('使えるモデルがありません');
   };
   // 通信の失敗か。理由が出ない失敗のときは、部品の置き場所につながるかを確かめる
+  let blockedN = 0;
   const netFail = async (e) => {
     // 複数 CPU の仕組みがあると、ブラウザが部品を止めたときも「module」の失敗になるので、これもつながるかを確かめる
-    const blocked = window.crossOriginIsolated && /module/i.test(e.message);
+    // （1回目は通信の失敗とみなして、時間をおいてもう一度試す。2回続いたら、止められたとみなす）
+    const blocked = window.crossOriginIsolated && /module/i.test(e.message) && ++blockedN > 1;
     if (navigator.onLine === false || (!blocked && NET_ERR.test(e.message))) return true;
     if (!blocked && e.message !== '作業場が動きませんでした') return false;
     try { await fetch('https://cdn.jsdelivr.net/npm/onnxruntime-web@1.22.0/dist/ort.wasm.min.mjs', { method: 'HEAD', cache: 'no-store' }); return false; } catch (x) { return true; }
